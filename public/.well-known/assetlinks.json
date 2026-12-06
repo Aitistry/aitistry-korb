@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "de.aitistry.korb",
+      "sha256_cert_fingerprints": ["E0:BD:B9:FF:D2:B1:5D:3B:85:2C:B9:9C:65:44:08:A9:B3:B1:83:47:8C:DB:65:F7:81:FF:77:CF:60:A6:A4:11"]
+    }
+  }
+]
