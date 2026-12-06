@@ -1,0 +1,195 @@
+"use client";
+
+import { Bell, BellOff, Check, Copy, Download, LogOut, Share2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { disableNotifications, enableNotifications, isPushConfigured } from "@/lib/push";
+import { errorMessage } from "@/lib/supabase";
+import { useApp } from "./app-context";
+import { Avatar, Field, Sheet, inputClass, secondaryButton } from "./ui";
+
+const COLORS = ["#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316", "#57534e"];
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Einstellungen">
+      {open && <SettingsContent onClose={onClose} />}
+    </Sheet>
+  );
+}
+
+function SettingsContent({ onClose }: { onClose: () => void }) {
+  const { profile, household, members, updateProfile, renameHousehold, leaveHousehold, signOut, pushActive, setPushActive, toast, userId } = useApp();
+  const [name, setName] = useState(profile?.display_name ?? "");
+  const [householdName, setHouseholdName] = useState(household?.name ?? "");
+  const [copied, setCopied] = useState(false);
+  const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
+  const [standalone, setStandalone] = useState(false);
+
+  useEffect(() => {
+    setPermission("Notification" in window ? Notification.permission : "unsupported");
+    setStandalone(window.matchMedia("(display-mode: standalone)").matches);
+    setInstallEvent((window as unknown as { __korbInstall?: BeforeInstallPromptEvent }).__korbInstall ?? null);
+  }, []);
+
+  const inviteLink = household ? `${typeof window !== "undefined" ? window.location.origin : ""}/?join=${household.invite_code}` : "";
+
+  async function share() {
+    if (!household) return;
+    const text = `Komm in unseren Haushalt „${household.name}“ bei Korb! Code: ${household.invite_code}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Korb – Einladung", text, url: inviteLink });
+        return;
+      } catch {
+        /* abgebrochen → kopieren */
+      }
+    }
+    await navigator.clipboard.writeText(`${text}\n${inviteLink}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function toggleNotifications() {
+    try {
+      if (pushActive) {
+        await disableNotifications();
+        setPushActive(false);
+        toast("Push-Benachrichtigungen deaktiviert");
+        return;
+      }
+      const result = await enableNotifications();
+      setPermission("Notification" in window ? Notification.permission : "unsupported");
+      if (result === "push") {
+        setPushActive(true);
+        toast("Push aktiv – du wirst auch bei geschlossener App benachrichtigt 🔔", "success");
+      } else if (result === "local") {
+        toast("Hinweise aktiv, solange die App geöffnet ist.", "success");
+      } else {
+        toast("Benachrichtigungen wurden im Browser blockiert.", "warning");
+      }
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
+  }
+
+  const isIos = typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500">Profil</h3>
+        <Field label="Dein Name">
+          <input
+            className={inputClass}
+            value={name}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => name.trim() && name.trim() !== profile?.display_name && updateProfile({ display_name: name.trim() })}
+          />
+        </Field>
+        <div className="flex flex-wrap gap-2">
+          {COLORS.map((c) => (
+            <button
+              key={c}
+              onClick={() => updateProfile({ color: c })}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-white"
+              style={{ background: c }}
+              aria-label={`Farbe ${c}`}
+            >
+              {profile?.color === c && <Check size={18} strokeWidth={3} />}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {household && (
+        <section className="space-y-3">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500">Haushalt</h3>
+          <Field label="Name">
+            <input
+              className={inputClass}
+              value={householdName}
+              maxLength={60}
+              onChange={(e) => setHouseholdName(e.target.value)}
+              onBlur={() => householdName.trim() && householdName.trim() !== household.name && renameHousehold(householdName.trim())}
+            />
+          </Field>
+          <div className="rounded-3xl bg-emerald-50 p-4">
+            <p className="text-sm text-emerald-900">Einladungscode</p>
+            <div className="mt-1 flex items-center gap-3">
+              <span className="flex-1 font-mono text-3xl font-bold tracking-[0.3em] text-emerald-900">{household.invite_code}</span>
+              <button onClick={share} className="flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white">
+                {copied ? <Copy size={16} /> : <Share2 size={16} />} {copied ? "Kopiert" : "Einladen"}
+              </button>
+            </div>
+          </div>
+          <ul className="space-y-2">
+            {members.map((m) => (
+              <li key={m.id} className="flex items-center gap-3">
+                <Avatar profile={m} size={32} />
+                <span className="font-medium">
+                  {m.display_name}
+                  {m.id === userId && <span className="text-stone-400"> (du)</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500">Benachrichtigungen & App</h3>
+        <button onClick={toggleNotifications} className={`${secondaryButton} w-full justify-start`} disabled={permission === "unsupported"}>
+          {pushActive ? <BellOff size={18} /> : <Bell size={18} />}
+          {permission === "unsupported"
+            ? "Benachrichtigungen nicht unterstützt"
+            : pushActive
+              ? "Push-Benachrichtigungen ausschalten"
+              : permission === "granted" && !isPushConfigured()
+                ? "Hinweise sind aktiv (solange die App offen ist)"
+                : "Benachrichtigungen einschalten"}
+        </button>
+        {isIos && !standalone && (
+          <p className="rounded-2xl bg-stone-100 p-3 text-sm text-stone-600">
+            <b>iPhone:</b> Tippe in Safari auf <b>Teilen → Zum Home-Bildschirm</b>. Benachrichtigungen funktionieren auf iOS nur in der installierten App.
+          </p>
+        )}
+        {installEvent && !standalone && (
+          <button
+            onClick={async () => {
+              await installEvent.prompt();
+              setInstallEvent(null);
+            }}
+            className={`${secondaryButton} w-full justify-start`}
+          >
+            <Download size={18} /> App auf dem Startbildschirm installieren
+          </button>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2 border-t border-stone-100 pt-4">
+        {household && (
+          <button
+            onClick={async () => {
+              if (!confirm(`Haushalt „${household.name}“ wirklich verlassen? Die gemeinsame Liste ist danach für dich nicht mehr sichtbar.`)) return;
+              onClose();
+              await leaveHousehold();
+            }}
+            className="rounded-2xl px-4 py-3 text-left font-semibold text-red-600 hover:bg-red-50"
+          >
+            Haushalt verlassen
+          </button>
+        )}
+        <button onClick={signOut} className="flex items-center gap-2 rounded-2xl px-4 py-3 text-left font-semibold text-stone-600 hover:bg-stone-50">
+          <LogOut size={18} /> Abmelden
+        </button>
+      </section>
+    </div>
+  );
+}
