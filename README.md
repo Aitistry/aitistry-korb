@@ -28,6 +28,8 @@ Den Architektur- und Datenbankplan findest du in [`docs/ARCHITEKTUR.md`](docs/AR
 1. Auf <https://supabase.com> ein neues Projekt erstellen.
 2. **SQL Editor** öffnen, den kompletten Inhalt von [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) einfügen und ausführen.
    Das Skript legt Tabellen, Sicherheitsregeln (RLS), Trigger, Funktionen und die Realtime-Freigabe an. Es kann gefahrlos mehrfach laufen.
+   Danach genauso [`supabase/migrations/0002_grants.sql`](supabase/migrations/0002_grants.sql) ausführen – es gibt die Tabellen für die App frei
+   (neue Supabase-Projekte machen das nicht mehr automatisch; ohne diesen Schritt erscheint „permission denied for table …“).
 3. **Authentication → URL Configuration:** *Site URL* auf deine App-Adresse setzen (lokal `http://localhost:3000`, später z. B. `https://korb.vercel.app`) und dieselbe Adresse unter *Redirect URLs* eintragen.
 4. Optional **Authentication → Providers → Email → „Confirm email“** ausschalten, wenn ihr euch ohne Bestätigungsmail registrieren wollt.
 
