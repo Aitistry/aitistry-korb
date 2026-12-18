@@ -31,7 +31,14 @@ export interface Item {
   checked_at: string | null;
   deferred: boolean;
   created_at: string;
+  /** Herkunft, wenn der Artikel aus einem Angebot übernommen wurde (Datenbank-Update 0003) */
+  offer_store?: string | null;
+  offer_price?: number | null;
+  offer_unit?: string | null;
+  offer_until?: string | null;
 }
+
+export type OfferSource = Pick<Item, "offer_store" | "offer_price" | "offer_unit" | "offer_until">;
 
 export interface CatalogEntry {
   id: string;

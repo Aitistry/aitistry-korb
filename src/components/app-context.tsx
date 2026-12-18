@@ -11,6 +11,7 @@ import {
   type CatalogEntry,
   type Household,
   type Item,
+  type OfferSource,
   type PriceEntry,
   type Profile,
   type Scope,
@@ -31,7 +32,11 @@ export interface NewItemInput {
   quantity: string | null;
   category: string;
   urgency: Urgency;
+  /** Optional: aus einem Angebot übernommen */
+  offer?: OfferSource | null;
 }
+
+type ItemPatch = Partial<Pick<Item, "name" | "quantity" | "category" | "urgency" | "deferred" | "offer_store" | "offer_price" | "offer_unit" | "offer_until">>;
 
 interface AppContextValue {
   ready: boolean;
@@ -72,7 +77,7 @@ interface AppContextValue {
   leaveHousehold: () => Promise<void>;
   renameHousehold: (name: string) => Promise<void>;
   addItem: (input: NewItemInput) => Promise<Item | null>;
-  updateItem: (id: string, patch: Partial<Pick<Item, "name" | "quantity" | "category" | "urgency" | "deferred">>) => Promise<void>;
+  updateItem: (id: string, patch: ItemPatch) => Promise<void>;
   toggleItem: (id: string) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
   setShopperStatus: (state: ShopperState | null, store?: string | null) => Promise<void>;
@@ -457,6 +462,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         checked_at: null,
         deferred: input.scope === "shared" && Boolean(checkoutLock),
         created_at: new Date().toISOString(),
+        ...(input.offer ?? {}),
       };
       setItems((list) => upsertById(list, optimistic));
 
@@ -471,6 +477,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           quantity: optimistic.quantity,
           category: optimistic.category,
           urgency: optimistic.urgency,
+          // Nur mitschicken, wenn gesetzt – so klappt alles andere auch ohne Datenbank-Update 0003
+          ...(input.offer ?? {}),
         })
         .select()
         .single();

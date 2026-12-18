@@ -1,12 +1,14 @@
 "use client";
 
-import { ExternalLink, Plus, Tag, Trash2, TrendingDown } from "lucide-react";
+import { ExternalLink, Flame, Home, Lock, Plus, ShoppingCart, Tag, Trash2, TrendingDown } from "lucide-react";
 import { useMemo, useState } from "react";
-import { getCategory, normalizeKey } from "@/lib/categories";
+import { CATEGORIES, getCategory, normalizeKey } from "@/lib/categories";
 import { formatEuro, parseEuro, timeAgo, todayIso } from "@/lib/format";
 import { groupPrices, insightFor, isActiveOffer, latestByStore } from "@/lib/prices";
 import { STORES } from "@/lib/stores";
+import type { PriceEntry, Scope } from "@/lib/types";
 import { useApp } from "./app-context";
+import { QuantityPicker } from "./quantity-picker";
 import { Chip, Field, Sheet, inputClass, primaryButton } from "./ui";
 
 export function OffersView() {
@@ -14,6 +16,7 @@ export function OffersView() {
   const [addOpen, setAddOpen] = useState(false);
   const [addPreset, setAddPreset] = useState<string>("");
   const [detail, setDetail] = useState<string | null>(null);
+  const [cartOffer, setCartOffer] = useState<PriceEntry | null>(null);
   const today = todayIso();
 
   const grouped = useMemo(() => groupPrices(prices), [prices]);
@@ -66,7 +69,7 @@ export function OffersView() {
           <ul className="space-y-2">
             {withOffer.map(({ name, insight }) => (
               <li key={name}>
-                <button onClick={() => setDetail(name)} className="flex w-full items-center gap-3 rounded-3xl bg-gradient-to-r from-orange-50 to-amber-50 p-4 text-left ring-1 ring-orange-200">
+                <button onClick={() => setCartOffer(insight.offer)} className="flex w-full items-center gap-3 rounded-3xl bg-gradient-to-r from-orange-50 to-amber-50 p-4 text-left ring-1 ring-orange-200">
                   <span className="text-2xl">🔥</span>
                   <span className="flex-1">
                     <span className="block font-semibold text-stone-900">{name}</span>
@@ -76,6 +79,7 @@ export function OffersView() {
                       {insight.offer!.valid_until && ` · bis ${new Date(insight.offer!.valid_until).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}`}
                     </span>
                   </span>
+                  <ShoppingCart size={18} className="shrink-0 text-orange-700" />
                 </button>
               </li>
             ))}
@@ -136,16 +140,21 @@ export function OffersView() {
           <SectionTitle icon="🏷️">Weitere aktuelle Angebote</SectionTitle>
           <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-stone-200/60">
             {otherOffers.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 px-4 py-3">
-                <Tag size={16} className="text-orange-500" />
-                <span className="flex-1">
-                  <span className="font-medium">{p.name}</span>
-                  <span className="block text-xs text-stone-500">
-                    {p.store} · {memberName(p.recorded_by)}
-                    {p.valid_until && ` · bis ${new Date(p.valid_until).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}`}
+              <li key={p.id} className="flex items-center gap-2 py-1 pl-4 pr-2">
+                <button onClick={() => setCartOffer(p)} className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left" aria-label={`Angebot ${p.name} öffnen`}>
+                  <Tag size={16} className="shrink-0 text-orange-500" />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{p.name}</span>
+                    <span className="block text-xs text-stone-500">
+                      {p.store} · {memberName(p.recorded_by)}
+                      {p.valid_until && ` · bis ${new Date(p.valid_until).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}`}
+                    </span>
                   </span>
-                </span>
-                <b>{formatEuro(p.price)}</b>
+                  <b>{formatEuro(p.price)}</b>
+                </button>
+                <button onClick={() => setCartOffer(p)} className="rounded-full bg-emerald-50 p-2 text-emerald-700" aria-label={`${p.name} zum Einkaufswagen hinzufügen`}>
+                  <ShoppingCart size={16} />
+                </button>
                 <button onClick={() => deletePrice(p.id)} className="p-1.5 text-stone-300 hover:text-red-500" aria-label="Angebot löschen">
                   <Trash2 size={16} />
                 </button>
@@ -167,7 +176,19 @@ export function OffersView() {
       </section>
 
       <AddPriceSheet open={addOpen} onClose={() => setAddOpen(false)} preset={addPreset} suggestions={catalog.map((c) => c.name)} />
-      <PriceDetailSheet name={detail} onClose={() => setDetail(null)} onAdd={(n) => { setDetail(null); openAdd(n); }} />
+      <PriceDetailSheet
+        name={detail}
+        onClose={() => setDetail(null)}
+        onAdd={(n) => {
+          setDetail(null);
+          openAdd(n);
+        }}
+        onCart={(p) => {
+          setDetail(null);
+          setCartOffer(p);
+        }}
+      />
+      <AddToCartSheet offer={cartOffer} onClose={() => setCartOffer(null)} />
     </div>
   );
 }
@@ -254,7 +275,17 @@ function AddPriceForm({ preset, onClose, suggestions }: { preset: string; onClos
   );
 }
 
-function PriceDetailSheet({ name, onClose, onAdd }: { name: string | null; onClose: () => void; onAdd: (name: string) => void }) {
+function PriceDetailSheet({
+  name,
+  onClose,
+  onAdd,
+  onCart,
+}: {
+  name: string | null;
+  onClose: () => void;
+  onAdd: (name: string) => void;
+  onCart: (offer: PriceEntry) => void;
+}) {
   const { prices, memberName, deletePrice } = useApp();
   const entries = useMemo(() => (name ? (groupPrices(prices).get(normalizeKey(name)) ?? []) : []), [prices, name]);
   const stores = latestByStore(entries);
@@ -277,6 +308,11 @@ function PriceDetailSheet({ name, onClose, onAdd }: { name: string | null; onClo
                   </span>
                 </span>
                 <b className="text-lg">{formatEuro(p.price)}</b>
+                {isActiveOffer(p) && (
+                  <button onClick={() => onCart(p)} className="rounded-full bg-emerald-600 p-2 text-white" aria-label={`Angebot von ${p.store} zum Einkaufswagen hinzufügen`}>
+                    <ShoppingCart size={16} />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -307,5 +343,138 @@ function PriceDetailSheet({ name, onClose, onAdd }: { name: string | null; onClo
         </div>
       )}
     </Sheet>
+  );
+}
+
+function offerDate(d: string) {
+  return new Date(`${d}T12:00:00`).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
+}
+
+function AddToCartSheet({ offer, onClose }: { offer: PriceEntry | null; onClose: () => void }) {
+  return (
+    <Sheet open={!!offer} onClose={onClose} title="Zum Einkaufswagen hinzufügen">
+      {offer && <AddToCartForm key={offer.id} offer={offer} onClose={onClose} />}
+    </Sheet>
+  );
+}
+
+function AddToCartForm({ offer, onClose }: { offer: PriceEntry; onClose: () => void }) {
+  const { addItem, updateItem, items, household, categoryFor, memberName, toast, catalog, userId } = useApp();
+  const [scope, setScope] = useState<Scope>(household ? "shared" : "private");
+  const remembered = catalog.find((c) => c.scope === scope && normalizeKey(c.name) === normalizeKey(offer.name))?.last_quantity;
+  const [quantity, setQuantity] = useState<string | null>(remembered ?? "1x");
+  const [category, setCategory] = useState(() => categoryFor(offer.name));
+  const [showCats, setShowCats] = useState(false);
+  const [urgent, setUrgent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const cat = getCategory(category);
+
+  const existing = items.find((i) => i.scope === scope && !i.checked && normalizeKey(i.name) === normalizeKey(offer.name));
+  const source = {
+    offer_store: offer.store,
+    offer_price: Number(offer.price),
+    offer_unit: offer.unit,
+    offer_until: offer.valid_until,
+  };
+  const listName = scope === "shared" ? "der Haushaltsliste" : "deinem privaten Wagen";
+
+  async function save() {
+    setBusy(true);
+    if (existing) {
+      await updateItem(existing.id, { quantity, category, ...(urgent ? { urgency: "urgent" as const } : {}), ...source });
+      toast(`„${existing.name}“ aktualisiert – Angebot von ${offer.store} vermerkt.`, "success");
+      onClose();
+    } else {
+      const row = await addItem({ scope, name: offer.name, quantity, category, urgency: urgent ? "urgent" : "normal", offer: source });
+      if (row) {
+        if (!row.deferred) toast(`„${row.name}“ ist jetzt auf ${listName} – Angebot von ${offer.store}.`, "success");
+        onClose();
+      }
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-3 rounded-3xl bg-gradient-to-r from-orange-50 to-amber-50 p-4 ring-1 ring-orange-200">
+        <span className="text-2xl">🔥</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-stone-900">{offer.name}</span>
+          <span className="block text-sm text-orange-800">
+            {offer.store}
+            {offer.unit && ` · ${offer.unit}`}
+            {offer.valid_until && ` · bis ${offerDate(offer.valid_until)}`}
+          </span>
+          <span className="block text-xs text-stone-500">eingetragen von {offer.recorded_by === userId ? "dir" : memberName(offer.recorded_by)}</span>
+        </span>
+        <b className="text-xl text-stone-900">{formatEuro(offer.price)}</b>
+      </div>
+
+      <Field label="Wohin?" group>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={!household}
+            onClick={() => setScope("shared")}
+            className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-3 py-3 text-sm font-semibold transition disabled:opacity-40 ${
+              scope === "shared" ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-stone-200 text-stone-600"
+            }`}
+          >
+            <Home size={20} /> Haushalt
+            <span className="text-[11px] font-normal text-stone-500">sehen alle</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setScope("private")}
+            className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-3 py-3 text-sm font-semibold transition ${
+              scope === "private" ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-stone-200 text-stone-600"
+            }`}
+          >
+            <Lock size={20} /> Privat
+            <span className="text-[11px] font-normal text-stone-500">nur für dich</span>
+          </button>
+        </div>
+      </Field>
+
+      <Field label="Wie viel?" group>
+        <QuantityPicker value={quantity} onChange={setQuantity} />
+      </Field>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setShowCats((v) => !v)} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${cat.tone}`}>
+          {cat.emoji} {cat.label} ▾
+        </button>
+        <Chip active={urgent} onClick={() => setUrgent((u) => !u)} className={urgent ? "!border-red-600 !bg-red-600" : ""}>
+          <Flame size={14} /> Dringend
+        </Chip>
+      </div>
+      {showCats && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Abteilung">
+          {CATEGORIES.map((c) => (
+            <Chip
+              key={c.id}
+              active={c.id === category}
+              onClick={() => {
+                setCategory(c.id);
+                setShowCats(false);
+              }}
+            >
+              {c.emoji} {c.label}
+            </Chip>
+          ))}
+        </div>
+      )}
+
+      {existing && (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          „{existing.name}“ steht schon auf {listName}
+          {existing.quantity ? ` (${existing.quantity})` : ""}. Menge und Angebot werden dort übernommen.
+        </p>
+      )}
+
+      <button onClick={save} disabled={busy} className={`${primaryButton} w-full`}>
+        <ShoppingCart size={18} /> {existing ? "Auf der Liste aktualisieren" : "In den Einkaufswagen"}
+      </button>
+    </div>
   );
 }

@@ -39,6 +39,8 @@ export function errorMessage(err: unknown): string {
   if (/should be different from the old password/i.test(msg)) return "Das neue Passwort muss sich vom alten unterscheiden.";
   if (/Auth session missing|session_not_found/i.test(msg)) return "Der Link ist abgelaufen. Bitte fordere einen neuen an.";
   if (/otp_expired|expired|invalid/i.test(msg) && /link|token|otp/i.test(msg)) return "Der Link ist abgelaufen oder ungültig. Bitte fordere einen neuen an.";
+  if (/offer_(store|price|unit|until)/i.test(msg))
+    return "Für Angebote im Einkaufswagen fehlt noch das Datenbank-Update (0003_offer_source.sql) – bitte einmal im Supabase SQL-Editor ausführen.";
   return msg;
 }
 

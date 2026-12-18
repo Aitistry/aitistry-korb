@@ -1,3 +1,5 @@
+import { builtinCatalog } from "./catalog-data";
+
 export interface Category {
   id: string;
   label: string;
@@ -10,6 +12,7 @@ export interface Category {
 export const CATEGORIES: Category[] = [
   { id: "obst_gemuese", label: "Obst & Gemüse", emoji: "🥦", tone: "bg-lime-100 text-lime-800" },
   { id: "backwaren", label: "Backwaren", emoji: "🥖", tone: "bg-amber-100 text-amber-800" },
+  { id: "fleisch_fisch", label: "Fleisch & Fisch", emoji: "🥩", tone: "bg-rose-100 text-rose-800" },
   { id: "kuehlregal", label: "Kühlregal", emoji: "🧀", tone: "bg-sky-100 text-sky-800" },
   { id: "tiefkuehl", label: "Tiefkühl", emoji: "🧊", tone: "bg-cyan-100 text-cyan-800" },
   { id: "vorrat", label: "Vorrat & Konserven", emoji: "🥫", tone: "bg-orange-100 text-orange-800" },
@@ -47,9 +50,15 @@ const KEYWORDS: Record<string, string[]> = {
   kuehlregal: [
     "milch", "butter", "kaese", "joghurt", "jogurt", "quark", "sahne", "schmand", "creme fraiche", "frischkaese",
     "mozzarella", "feta", "gouda", "parmesan", "eier", "ei ", "wurst", "schinken", "salami", "aufschnitt",
-    "hack", "fleisch", "haehnchen", "huhn", "pute", "steak", "schnitzel", "lachs", "fisch", "garnelen", "tofu",
+    "tofu",
     "margarine", "pudding", "skyr", "buttermilch", "kefir", "speck", "bacon", "wiener", "wuerstchen", "hummus",
     "pesto", "teig", "hefe",
+  ],
+  fleisch_fisch: [
+    "hack", "hackfleisch", "fleisch", "haehnchen", "huhn", "haehnchenbrust", "pute", "puten", "steak", "schnitzel",
+    "filet", "braten", "gulasch", "geschnetzeltes", "kotelett", "rind", "schwein", "lamm", "kalb", "ente", "gans",
+    "bratwurst", "grillwurst", "frikadelle", "lachs", "fisch", "garnele", "shrimp", "krabbe", "muschel", "forelle",
+    "kabeljau", "seelachs", "hering", "matjes", "makrele", "dorade", "zander", "tintenfisch", "calamari",
   ],
   tiefkuehl: ["tk ", "tk-", "tiefkuehl", "pizza", "pommes", "eis", "eiswuerfel", "fischstaebchen", "spinat tk", "gefrier"],
   vorrat: [
@@ -86,18 +95,75 @@ export function normalizeKey(s: string) {
     .trim();
 }
 
-/** Errät die Abteilung anhand von Schlagwörtern. Mehr Zeichen = spezifischer → gewinnt. */
+/** Für den Vergleich: klein, ohne Umlaute, Satzzeichen → Leerzeichen */
+function matchKey(s: string) {
+  return normalizeKey(s).replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+interface Term {
+  key: string;
+  category: string;
+}
+
+let terms: Term[] | null = null;
+let exact: Map<string, string> | null = null;
+
+function loadTerms() {
+  if (terms && exact) return { terms, exact };
+  const list: Term[] = [];
+  const ex = new Map<string, string>();
+  for (const item of builtinCatalog()) {
+    const key = matchKey(item.name);
+    if (!ex.has(key)) ex.set(key, item.category);
+    list.push({ key, category: item.category });
+  }
+  for (const [category, words] of Object.entries(KEYWORDS)) {
+    for (const w of words) list.push({ key: matchKey(w), category });
+  }
+  terms = list.filter((t) => t.key.length >= 2);
+  exact = ex;
+  return { terms, exact };
+}
+
+const FROZEN = /(^| )(tk|tiefkuehl\w*|gefroren\w*|tiefgekuehlt\w*)( |$)/;
+
+/**
+ * Errät die Abteilung.
+ * 1. Genau bekannter Artikel aus dem Katalog → dessen Abteilung.
+ * 2. Sonst das beste Schlagwort. Im Deutschen bestimmt das Wortende die Sache
+ *    („Erdbeer|joghurt“ ist Joghurt, „Apfel|saft“ ist Saft), darum gewinnt ein Treffer am Wortende,
+ *    dann der weiter vorne („Joghurt mit Erdbeeren“), dann der längere („Hack|fleisch“).
+ */
 export function guessCategory(name: string): string {
-  const key = ` ${normalizeKey(name)} `;
-  let best: { id: string; len: number } | null = null;
-  for (const [id, words] of Object.entries(KEYWORDS)) {
-    for (const w of words) {
-      if (key.includes(w) && (!best || w.length > best.len)) {
-        best = { id, len: w.length };
-      }
+  const key = matchKey(name);
+  if (!key) return "sonstiges";
+  if (FROZEN.test(key)) return "tiefkuehl";
+  const { terms: all, exact: ex } = loadTerms();
+  const hit = ex.get(key);
+  if (hit) return hit;
+
+  const padded = ` ${key} `;
+  let best: { category: string; score: number } | null = null;
+  for (const t of all) {
+    let from = 0;
+    for (;;) {
+      const idx = padded.indexOf(t.key, from);
+      if (idx === -1) break;
+      from = idx + 1;
+      const startsWord = padded[idx - 1] === " ";
+      const end = idx + t.key.length;
+      const nextSpace = padded.indexOf(" ", end);
+      const suffix = padded.slice(end, nextSpace);
+      // "Bananen", "Eier", "Tomaten" – kurze Endungen zählen noch als Wortende
+      const endsWord = suffix.length <= 2;
+      // Sehr kurze Begriffe nur als ganzes Wort (sonst steckt "eis" in "reis")
+      if (t.key.length < 4 && !(startsWord && endsWord)) continue;
+      const wordIndex = padded.slice(0, idx).split(" ").length;
+      const score = (endsWord ? 10000 : 0) - Math.min(wordIndex, 9) * 100 + t.key.length;
+      if (!best || score > best.score) best = { category: t.category, score };
     }
   }
-  return best?.id ?? "sonstiges";
+  return best?.category ?? "sonstiges";
 }
 
 /** Häufige Artikel für die Auto-Vervollständigung, bevor der Haushalt eigene Daten hat. */

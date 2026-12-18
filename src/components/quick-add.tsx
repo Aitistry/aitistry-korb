@@ -1,12 +1,16 @@
 "use client";
 
-import { Flame, Lock, Plus } from "lucide-react";
+import { Flame, Lock, Plus, Scale } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { builtinCatalog } from "@/lib/catalog-data";
 import { CATEGORIES, STARTER_SUGGESTIONS, getCategory, normalizeKey } from "@/lib/categories";
 import { unlockAudio } from "@/lib/feedback";
 import { parseQuickInput } from "@/lib/parse";
 import type { Scope, Urgency } from "@/lib/types";
 import { useApp } from "./app-context";
+import { QuantityPicker } from "./quantity-picker";
+
+const POPULAR = new Map(STARTER_SUGGESTIONS.map((n, i) => [normalizeKey(n), STARTER_SUGGESTIONS.length - i]));
 
 interface Suggestion {
   name: string;
@@ -14,6 +18,8 @@ interface Suggestion {
   category: string;
   count: number;
   onList: boolean;
+  /** Je kleiner, desto gebräuchlicher (eingebauter Katalog) */
+  rank: number;
 }
 
 export function QuickAdd({ scope }: { scope: Scope }) {
@@ -22,6 +28,9 @@ export function QuickAdd({ scope }: { scope: Scope }) {
   const [urgency, setUrgency] = useState<Urgency>("normal");
   const [categoryOverride, setCategoryOverride] = useState<string | null>(null);
   const [showCategories, setShowCategories] = useState(false);
+  // undefined = Menge aus dem Text übernehmen; sonst über die Mengen-Auswahl gesetzt
+  const [qtyOverride, setQtyOverride] = useState<string | null | undefined>(undefined);
+  const [showQty, setShowQty] = useState(false);
   const [focused, setFocused] = useState(false);
   const [highlight, setHighlight] = useState(0);
   // Nach dem Hinzufügen keine "Häufig gekauft"-Liste über die Einkaufsliste legen
@@ -29,6 +38,7 @@ export function QuickAdd({ scope }: { scope: Scope }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const parsed = useMemo(() => parseQuickInput(text), [text]);
+  const quantity = qtyOverride !== undefined ? qtyOverride : parsed.quantity;
   const category = categoryOverride ?? (parsed.name ? categoryFor(parsed.name) : "sonstiges");
   const cat = getCategory(category);
 
@@ -40,27 +50,45 @@ export function QuickAdd({ scope }: { scope: Scope }) {
   const suggestions = useMemo<Suggestion[]>(() => {
     const q = normalizeKey(parsed.name);
     const merged = new Map<string, Suggestion>();
-    // Eigene Liste zuerst, dann die andere, dann Startvorschläge
+    // Eigene Liste zuerst, dann die andere, dann der eingebaute Katalog (über 1000 Artikel)
     const ordered = [...catalog].sort((a, b) => (a.scope === scope ? 0 : 1) - (b.scope === scope ? 0 : 1) || b.use_count - a.use_count);
     for (const c of ordered) {
       const key = normalizeKey(c.name);
-      if (!merged.has(key)) merged.set(key, { name: c.name, quantity: c.last_quantity, category: c.category, count: c.use_count, onList: openNames.has(key) });
+      if (!merged.has(key)) merged.set(key, { name: c.name, quantity: c.last_quantity, category: c.category, count: c.use_count, onList: openNames.has(key), rank: 0 });
     }
-    for (const name of STARTER_SUGGESTIONS) {
-      const key = normalizeKey(name);
-      if (!merged.has(key)) merged.set(key, { name, quantity: null, category: categoryFor(name), count: 0, onList: openNames.has(key) });
-    }
-    const all = [...merged.values()];
     if (!q) {
       // Ohne Eingabe nur Artikel aus derselben Liste vorschlagen (private Artikel nicht auf der Haushaltsliste)
       const sameScope = new Set(catalog.filter((c) => c.scope === scope).map((c) => normalizeKey(c.name)));
-      return all.filter((s) => !s.onList && s.count > 0 && sameScope.has(normalizeKey(s.name))).slice(0, 6);
+      return [...merged.values()].filter((s) => !s.onList && s.count > 0 && sameScope.has(normalizeKey(s.name))).slice(0, 6);
     }
-    return all
-      .filter((s) => normalizeKey(s.name).includes(q) && normalizeKey(s.name) !== q)
-      .sort((a, b) => Number(normalizeKey(b.name).startsWith(q)) - Number(normalizeKey(a.name).startsWith(q)) || b.count - a.count)
-      .slice(0, 6);
-  }, [catalog, scope, parsed.name, openNames, categoryFor]);
+    for (const item of builtinCatalog()) {
+      const key = normalizeKey(item.name);
+      if (!merged.has(key)) merged.set(key, { name: item.name, quantity: null, category: item.category, count: 0, onList: openNames.has(key), rank: item.rank + 1 });
+    }
+    // Treffer am Anfang > am Wortanfang ("Rote Linsen" bei "lin") > irgendwo ("Hafermilch" bei "milch")
+    const quality = (key: string) => {
+      if (key.startsWith(q)) return 3;
+      if (key.split(/[\s-]+/).some((w) => w.startsWith(q))) return 2;
+      return 1;
+    };
+    const scored: { s: Suggestion; quality: number; key: string }[] = [];
+    for (const s of merged.values()) {
+      const key = normalizeKey(s.name);
+      if (key === q || !key.includes(q)) continue;
+      scored.push({ s, quality: quality(key), key });
+    }
+    return scored
+      .sort(
+        (a, b) =>
+          b.quality - a.quality ||
+          b.s.count - a.s.count ||
+          (POPULAR.get(b.key) ?? 0) - (POPULAR.get(a.key) ?? 0) ||
+          a.key.length - b.key.length ||
+          a.s.rank - b.s.rank,
+      )
+      .slice(0, 8)
+      .map((x) => x.s);
+  }, [catalog, scope, parsed.name, openNames]);
 
   const locked = scope === "shared" && checkoutLock;
   const lockedByOther = locked && checkoutLock.user_id !== userId;
@@ -68,16 +96,18 @@ export function QuickAdd({ scope }: { scope: Scope }) {
   async function submit(nameOverride?: Suggestion) {
     const name = nameOverride?.name ?? parsed.name;
     if (!name) return;
-    const quantity = nameOverride ? (parsed.quantity ?? nameOverride.quantity) : parsed.quantity;
+    const finalQuantity = nameOverride ? (quantity ?? nameOverride.quantity) : quantity;
     const finalCategory = nameOverride ? categoryOverride ?? nameOverride.category : category;
     setText("");
     setUrgency("normal");
     setCategoryOverride(null);
     setShowCategories(false);
+    setQtyOverride(undefined);
+    setShowQty(false);
     setHighlight(0);
     setJustAdded(true);
     inputRef.current?.focus();
-    await addItem({ scope, name, quantity, category: finalCategory, urgency });
+    await addItem({ scope, name, quantity: finalQuantity, category: finalCategory, urgency });
   }
 
   function onSubmit(e: FormEvent) {
@@ -100,7 +130,8 @@ export function QuickAdd({ scope }: { scope: Scope }) {
     }
   }
 
-  const showSuggestions = focused && suggestions.length > 0 && !(justAdded && !text);
+  // Während Menge oder Abteilung gewählt wird, keine Vorschläge darüberlegen
+  const showSuggestions = focused && suggestions.length > 0 && !(justAdded && !text) && !showQty && !showCategories;
 
   return (
     <div className="relative">
@@ -128,7 +159,11 @@ export function QuickAdd({ scope }: { scope: Scope }) {
               setText(e.target.value);
               setHighlight(0);
               setJustAdded(false);
-              if (!e.target.value) setCategoryOverride(null);
+              if (!e.target.value) {
+                setCategoryOverride(null);
+                setQtyOverride(undefined);
+                setShowQty(false);
+              }
             }}
             onFocus={() => {
               setFocused(true);
@@ -154,8 +189,21 @@ export function QuickAdd({ scope }: { scope: Scope }) {
 
         {parsed.name && (
           <div className="flex flex-wrap items-center gap-1.5 px-2 pb-1 pt-2">
-            {parsed.quantity && <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700">Menge: {parsed.quantity}</span>}
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setShowCategories((v) => !v)} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${cat.tone}`}>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setShowQty((v) => !v);
+                setShowCategories(false);
+              }}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${quantity ? "bg-stone-800 text-white" : "bg-stone-100 text-stone-600"}`}
+            >
+              <Scale size={12} /> {quantity ? `Menge: ${quantity}` : "Menge?"} ▾
+            </button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => {
+                setShowCategories((v) => !v);
+                setShowQty(false);
+              }} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${cat.tone}`}>
               {cat.emoji} {cat.label} ▾
             </button>
             <button
@@ -168,6 +216,12 @@ export function QuickAdd({ scope }: { scope: Scope }) {
             >
               <Flame size={12} /> {urgency === "urgent" ? "Dringend / leer" : "Dringend?"}
             </button>
+          </div>
+        )}
+
+        {showQty && parsed.name && (
+          <div className="px-2 pb-2 pt-1">
+            <QuantityPicker value={quantity} onChange={(q) => setQtyOverride(q)} showValue={false} />
           </div>
         )}
 

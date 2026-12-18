@@ -1,13 +1,14 @@
 "use client";
 
-import { Check, ChevronDown, Clock, Flame, MoreHorizontal, ShoppingBag, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Clock, Flame, MoreHorizontal, ShoppingBag, Tag, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CATEGORIES, categoryOrder, getCategory } from "@/lib/categories";
-import { formatEuro, timeAgo } from "@/lib/format";
+import { formatEuro, timeAgo, todayIso } from "@/lib/format";
 import { groupPrices, insightFor } from "@/lib/prices";
 import type { Item, Scope } from "@/lib/types";
 import { useApp } from "./app-context";
 import { CompleteTripSheet } from "./complete-trip-sheet";
+import { QuantityPicker } from "./quantity-picker";
 import { Avatar, Chip, Field, Sheet, inputClass, primaryButton } from "./ui";
 
 export function ItemList({ scope }: { scope: Scope }) {
@@ -129,7 +130,8 @@ function ItemRow({
 }) {
   const { toggleItem, member, memberName, userId } = useApp();
   const shared = item.scope === "shared";
-  const offer = insight?.offer;
+  // Eigene Angebots-Herkunft (aus dem Angebots-Finder übernommen) hat Vorrang vor dem allgemeinen Preis-Hinweis
+  const offer = item.offer_store ? null : insight?.offer;
 
   return (
     <li className={`flex items-center gap-3 py-2.5 pl-3 pr-2 transition ${fresh ? "animate-fresh bg-amber-50" : ""}`}>
@@ -153,6 +155,7 @@ function ItemRow({
               <Flame size={10} /> DRINGEND
             </span>
           )}
+          {item.offer_store && <OfferBadge item={item} dim={item.checked} />}
           {offer && !item.checked && (
             <span className="rounded-md bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">
               🔥 {offer.store} {formatEuro(offer.price)}
@@ -181,6 +184,27 @@ function ItemRow({
   );
 }
 
+function offerDate(d: string) {
+  return new Date(`${d}T12:00:00`).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
+}
+
+/** "🏷️ Angebot · Lidl 1,99 € / 250 g · bis Fr., 20.12." */
+export function OfferBadge({ item, dim = false }: { item: Item; dim?: boolean }) {
+  const expired = !!item.offer_until && item.offer_until < todayIso();
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+        dim || expired ? "bg-stone-100 text-stone-500" : "bg-orange-100 text-orange-800"
+      }`}
+    >
+      <Tag size={11} /> Angebot · {item.offer_store}
+      {item.offer_price != null && ` ${formatEuro(Number(item.offer_price))}`}
+      {item.offer_unit && ` / ${item.offer_unit}`}
+      {item.offer_until && (expired ? " · abgelaufen" : ` · bis ${offerDate(item.offer_until)}`)}
+    </span>
+  );
+}
+
 function EditItemSheet({ item, onClose }: { item: Item | null; onClose: () => void }) {
   return (
     <Sheet open={!!item} onClose={onClose} title="Artikel bearbeiten">
@@ -195,23 +219,42 @@ function EditItemForm({ item, onClose }: { item: Item; onClose: () => void }) {
   const [quantity, setQuantity] = useState(item.quantity ?? "");
   const [category, setCategory] = useState(getCategory(item.category).id);
   const [urgent, setUrgent] = useState(item.urgency === "urgent");
+  const [dropOffer, setDropOffer] = useState(false);
 
   async function save() {
     if (!name.trim()) return;
     onClose();
-    await updateItem(item.id, { name: name.trim(), quantity: quantity.trim() || null, category, urgency: urgent ? "urgent" : "normal" });
+    await updateItem(item.id, {
+      name: name.trim(),
+      quantity: quantity.trim() || null,
+      category,
+      urgency: urgent ? "urgent" : "normal",
+      ...(dropOffer ? { offer_store: null, offer_price: null, offer_unit: null, offer_until: null } : {}),
+    });
   }
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-[1fr_7rem] gap-3">
-        <Field label="Artikel">
-          <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
-        </Field>
-        <Field label="Menge">
-          <input className={inputClass} value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="2x" maxLength={40} />
-        </Field>
-      </div>
+      <Field label="Artikel">
+        <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+      </Field>
+      <Field label="Menge" group>
+        <QuantityPicker value={quantity || null} onChange={(q) => setQuantity(q ?? "")} />
+      </Field>
+      {item.offer_store && (
+        <div className="flex items-center gap-2 rounded-2xl bg-orange-50 p-3">
+          <span className="flex-1 text-sm text-orange-900">
+            <b>Aus einem Angebot:</b> <OfferBadge item={item} />
+          </span>
+          <button
+            type="button"
+            onClick={() => setDropOffer((v) => !v)}
+            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${dropOffer ? "bg-red-600 text-white" : "text-stone-500 hover:bg-orange-100"}`}
+          >
+            <X size={12} /> {dropOffer ? "Wird entfernt" : "Entfernen"}
+          </button>
+        </div>
+      )}
       <Field label="Abteilung" hint="Wird für diesen Artikel gemerkt." group>
         <div className="flex flex-wrap gap-1.5">
           {CATEGORIES.map((c) => (
