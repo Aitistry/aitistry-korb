@@ -5,6 +5,30 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 let client: SupabaseClient | null = null;
 
+/** Nach so vielen Sekunden ohne Antwort gilt eine Anfrage als „kein Internet“ (z. B. WLAN ohne Verbindung). */
+const REQUEST_TIMEOUT_MS = 10_000;
+
+/** fetch mit Zeitgrenze – sonst wartet die App bei hängendem Netz ewig und kann nichts offline speichern. */
+const timedFetch: typeof fetch = (input, init) => {
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const outer = init?.signal;
+  if (outer) {
+    if (outer.aborted) ctrl.abort();
+    else outer.addEventListener("abort", () => ctrl.abort(), { once: true });
+  }
+  return fetch(input, { ...init, signal: ctrl.signal })
+    .catch((err) => {
+      if (timedOut) throw new TypeError("Failed to fetch (timeout)");
+      throw err;
+    })
+    .finally(() => clearTimeout(timer));
+};
+
 export function isSupabaseConfigured() {
   return Boolean(url && anonKey);
 }
@@ -20,6 +44,7 @@ export function getSupabase(): SupabaseClient {
       // wenn sie in einem anderen Browser oder auf einem anderen Gerät geöffnet werden.
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" },
       realtime: { params: { eventsPerSecond: 10 } },
+      global: { fetch: timedFetch },
     });
   }
   return client;

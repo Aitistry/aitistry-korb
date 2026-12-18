@@ -277,6 +277,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const flushing = useRef(false);
+  /** Änderungen, die gerade direkt hochgeladen werden (liegen schon sicher in der Warteschlange). */
+  const inflight = useRef(new Set<string>());
+  const [, setInflightTick] = useState(0);
   /** Lädt offline gemachte Änderungen der Reihe nach hoch. true = alles erledigt. */
   const flushOutbox = useCallback(async () => {
     if (!userId || flushing.current) return outboxRef.current.length === 0;
@@ -290,13 +293,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       let done = 0;
       while (outboxRef.current.length) {
         const op = outboxRef.current[0];
+        if (inflight.current.has(op.id)) return false; // wird gerade direkt hochgeladen
         const error = await execOp(op);
         if (error && isRetryableError(error)) {
           if (isNetworkError(error)) setOnline(false);
           return false;
         }
         if (error) toast(`Eine Offline-Änderung konnte nicht übernommen werden: ${errorMessage(error)}`, "error");
-        writeOutbox(userId, outboxRef.current.slice(1));
+        writeOutbox(userId, outboxRef.current.filter((x) => x.id !== op.id));
         done++;
       }
       setOnline(true);
@@ -374,14 +378,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [toast],
   );
 
-  /** Private Änderung ohne Internet vormerken. */
-  const enqueue = useCallback(
-    (op: NewOutboxOp) => {
-      if (!userId) return;
-      writeOutbox(userId, [...outboxRef.current, { ...op, id: crypto.randomUUID() } as OutboxOp]);
+  /**
+   * Private Änderung: erst sicher auf dem Gerät speichern, dann hochladen.
+   * So geht nichts verloren – auch nicht, wenn das Netz hängt und die App geschlossen wird.
+   * "done" = auf dem Server, "queued" = wartet auf Internet, sonst ein echter Fehler.
+   */
+  const sendPrivate = useCallback(
+    async (op: NewOutboxOp): Promise<"done" | "queued" | { error: unknown }> => {
+      if (!userId) return "queued";
+      const full = { ...op, id: crypto.randomUUID() } as OutboxOp;
+      const direct = !isOffline() && !flushing.current && outboxRef.current.length === 0;
+      if (direct) inflight.current.add(full.id);
+      writeOutbox(userId, [...outboxRef.current, full]);
+      if (!direct) {
+        // Ältere Änderungen warten noch: der Reihe nach hochladen
+        if (!isOffline()) void flushOutbox();
+        return "queued";
+      }
+      let error: unknown = null;
+      try {
+        error = await execOp(full);
+      } catch (err) {
+        error = err;
+      } finally {
+        inflight.current.delete(full.id);
+        setInflightTick((n) => n + 1);
+      }
+      if (error && isRetryableError(error)) {
+        if (isNetworkError(error)) setOnline(false);
+        return "queued";
+      }
+      writeOutbox(userId, outboxRef.current.filter((x) => x.id !== full.id));
+      return error ? { error } : "done";
     },
-    [userId, writeOutbox],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId, writeOutbox, execOp, flushOutbox, setOnline],
   );
+
 
   useEffect(() => {
     if (userId) void refreshAll();
@@ -665,21 +698,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...(input.offer ?? {}),
       };
 
-      // Privat und offline: lokal behalten und später hochladen
-      const queueOffline = () => {
-        enqueue({ kind: "insert", row: insertRow });
+      // Privat: erst auf dem Gerät sichern, dann hochladen (klappt auch ohne Internet)
+      if (input.scope === "private") {
+        const r = await sendPrivate({ kind: "insert", row: insertRow });
+        if (typeof r === "object") {
+          setItems((list) => list.filter((x) => x.id !== id));
+          fail(r.error);
+          return null;
+        }
         learn(optimistic);
         return optimistic;
-      };
-      if (input.scope === "private" && isOffline()) return queueOffline();
+      }
 
       const { data, error } = await getSupabase().from("items").insert(insertRow).select().single();
 
       if (error) {
-        if (input.scope === "private" && isNetworkError(error)) {
-          setOnline(false);
-          return queueOffline();
-        }
         setItems((list) => list.filter((x) => x.id !== id));
         if (isNetworkError(error)) {
           setOnline(false);
@@ -704,7 +737,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return row;
     },
-    [userId, householdId, checkoutLock, otherStatuses, memberName, toast, fail, enqueue, setOnline, needsOnline],
+    [userId, householdId, checkoutLock, otherStatuses, memberName, toast, fail, sendPrivate, setOnline, needsOnline],
   );
 
   const updateItem = useCallback<AppContextValue["updateItem"]>(
@@ -721,17 +754,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       };
       const priv = before.scope === "private";
-      if (priv && isOffline()) {
-        enqueue({ kind: "update", itemId: id, patch });
+      if (priv) {
+        const r = await sendPrivate({ kind: "update", itemId: id, patch });
+        if (typeof r === "object") {
+          setItems((list) => list.map((x) => (x.id === id ? before : x)));
+          return fail(r.error);
+        }
         return learnCategory();
       }
       const { data, error } = await getSupabase().from("items").update(patch).eq("id", id).select().single();
       if (error) {
-        if (priv && isNetworkError(error)) {
-          setOnline(false);
-          enqueue({ kind: "update", itemId: id, patch });
-          return learnCategory();
-        }
         setItems((list) => list.map((x) => (x.id === id ? before : x)));
         if (isNetworkError(error)) {
           setOnline(false);
@@ -742,7 +774,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setItems((list) => upsertById(list, data as Item));
       learnCategory();
     },
-    [items, fail, enqueue, setOnline, toast, needsOnline],
+    [items, fail, sendPrivate, setOnline, toast, needsOnline],
   );
 
   const toggleItem = useCallback(
@@ -756,13 +788,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       );
       if (checked) vibrate(15);
       const priv = before.scope === "private";
-      if (priv && isOffline()) return enqueue({ kind: "update", itemId: id, patch: { checked } });
+      if (priv) {
+        const r = await sendPrivate({ kind: "update", itemId: id, patch: { checked } });
+        if (typeof r === "object") {
+          setItems((list) => list.map((x) => (x.id === id ? before : x)));
+          fail(r.error);
+        }
+        return;
+      }
       const { error } = await getSupabase().from("items").update({ checked }).eq("id", id);
       if (error) {
-        if (priv && isNetworkError(error)) {
-          setOnline(false);
-          return enqueue({ kind: "update", itemId: id, patch: { checked } });
-        }
         setItems((list) => list.map((x) => (x.id === id ? before : x)));
         if (isNetworkError(error)) {
           setOnline(false);
@@ -770,7 +805,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         } else fail(error);
       }
     },
-    [items, userId, fail, enqueue, setOnline, toast, needsOnline],
+    [items, userId, fail, sendPrivate, setOnline, toast, needsOnline],
   );
 
   const deleteItem = useCallback(
@@ -779,13 +814,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (before?.scope === "shared" && needsOnline()) return;
       setItems((list) => list.filter((x) => x.id !== id));
       const priv = before?.scope === "private";
-      if (priv && isOffline()) return enqueue({ kind: "delete", itemId: id });
+      if (priv) {
+        const r = await sendPrivate({ kind: "delete", itemId: id });
+        if (typeof r === "object") {
+          if (before) setItems((list) => upsertById(list, before));
+          fail(r.error);
+        }
+        return;
+      }
       const { error } = await getSupabase().from("items").delete().eq("id", id);
       if (error) {
-        if (priv && isNetworkError(error)) {
-          setOnline(false);
-          return enqueue({ kind: "delete", itemId: id });
-        }
         if (before) setItems((list) => upsertById(list, before));
         if (isNetworkError(error)) {
           setOnline(false);
@@ -793,7 +831,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         } else fail(error);
       }
     },
-    [items, fail, enqueue, setOnline, toast, needsOnline],
+    [items, fail, sendPrivate, setOnline, toast, needsOnline],
   );
 
   // ---------- Aktionen: Einkaufsstatus ----------
@@ -820,20 +858,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const completeTrip = useCallback(
     async (scope: Scope, store: string | null, total: number | null) => {
-      const queueTrip = () => {
-        enqueue({ kind: "complete_trip", store, total });
-        setItems((list) => list.filter((x) => !(x.scope === "private" && x.checked)));
-        toast("Einkauf abgeschlossen ✓ – wird im Verlauf gespeichert, sobald du wieder online bist.", "success");
+      if (scope === "private") {
+        const r = await sendPrivate({ kind: "complete_trip", store, total });
+        if (typeof r === "object") {
+          fail(r.error);
+          return false;
+        }
+        if (r === "queued") {
+          setItems((list) => list.filter((x) => !(x.scope === "private" && x.checked)));
+          toast("Einkauf abgeschlossen ✓ – wird im Verlauf gespeichert, sobald du wieder online bist.", "success");
+          return true;
+        }
+        await loadHouseholdData(householdId).catch(() => {});
+        toast("Einkauf abgeschlossen und im Verlauf gespeichert ✓", "success");
         return true;
-      };
-      if (scope === "private" && isOffline()) return queueTrip();
+      }
       if (needsOnline()) return false;
       const { error } = await getSupabase().rpc("complete_trip", { p_scope: scope, p_store: store, p_total: total });
       if (error) {
-        if (scope === "private" && isNetworkError(error)) {
-          setOnline(false);
-          return queueTrip();
-        }
         if (isNetworkError(error)) {
           setOnline(false);
           toast(SHARED_OFFLINE, "error");
@@ -844,7 +886,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast("Einkauf abgeschlossen und im Verlauf gespeichert ✓", "success");
       return true;
     },
-    [householdId, loadHouseholdData, fail, toast, enqueue, setOnline, needsOnline],
+    [householdId, loadHouseholdData, fail, toast, sendPrivate, setOnline, needsOnline],
   );
 
   // ---------- Aktionen: Preise ----------
@@ -921,7 +963,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     addPrice,
     deletePrice,
     online,
-    pendingCount: outbox.length,
+    pendingCount: outbox.filter((op) => !inflight.current.has(op.id)).length,
     lastSync,
   };
 
