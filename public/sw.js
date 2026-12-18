@@ -1,9 +1,24 @@
 /* Korb – Service Worker: App-Shell-Cache, Offline-Start, Web-Push */
-const CACHE = "korb-v1";
-const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const CACHE = "korb-v2";
+const SHELL = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+
+/** Startseite und alle Dateien, die sie lädt, speichern – damit die App auch ohne Internet startet. */
+async function precacheApp(cache) {
+  const res = await fetch("/", { cache: "no-store" });
+  if (!res.ok) return;
+  const html = await res.clone().text();
+  await cache.put("/", res);
+  const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])];
+  await Promise.all(assets.map((a) => cache.add(a).catch(() => {})));
+}
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => Promise.all([c.addAll(SHELL).catch(() => {}), precacheApp(c).catch(() => {})]))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -27,11 +42,13 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("/", copy));
+          if (res.ok && url.pathname === "/") {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put("/", copy));
+          }
           return res;
         })
-        .catch(() => caches.match("/")),
+        .catch(() => caches.match("/", { ignoreSearch: true })),
     );
     return;
   }

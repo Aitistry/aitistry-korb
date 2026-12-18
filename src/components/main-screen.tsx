@@ -1,6 +1,6 @@
 "use client";
 
-import { History, Home, Lock, Settings, Tag } from "lucide-react";
+import { CloudOff, History, Home, Lock, RefreshCw, Settings, Tag } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useApp } from "./app-context";
 import { HistoryView } from "./history-view";
@@ -29,7 +29,7 @@ function useIsDesktop() {
 }
 
 export function MainScreen() {
-  const { household, members, items, otherStatuses } = useApp();
+  const { household, members, items, otherStatuses, online, pendingCount, lastSync, refreshAll } = useApp();
   const [tab, setTab] = useState<Tab>("shared");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const desktop = useIsDesktop();
@@ -149,6 +149,23 @@ export function MainScreen() {
         </header>
 
         <main className="flex-1 space-y-4 px-4 pb-32 pt-1 lg:pb-12">
+          {!online && (
+            <div className="flex items-start gap-3 rounded-2xl bg-stone-200/70 px-4 py-3 text-sm text-stone-700" role="status">
+              <CloudOff size={18} className="mt-0.5 shrink-0" />
+              <span className="flex-1">
+                <b>Offline.</b> Dein privater Wagen funktioniert weiter{pendingCount > 0 && ` (${pendingCount} ${pendingCount === 1 ? "Änderung wartet" : "Änderungen warten"})`}.
+                {" "}Die Haushaltsliste zeigt den Stand von {lastSync ? new Date(lastSync).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "zuletzt"}.
+              </span>
+              <button onClick={() => void refreshAll()} className="rounded-full p-1 text-stone-500 hover:bg-stone-300/60" aria-label="Erneut verbinden">
+                <RefreshCw size={16} />
+              </button>
+            </div>
+          )}
+          {online && pendingCount > 0 && (
+            <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800" role="status">
+              <RefreshCw size={16} className="animate-spin" /> Offline-Änderungen werden hochgeladen …
+            </div>
+          )}
           {otherStatuses.length > 0 && tab !== "shared" && <ShopperBanners />}
 
           {tab === "shared" &&

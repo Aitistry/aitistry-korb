@@ -5,6 +5,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { guessCategory, normalizeKey } from "@/lib/categories";
 import { playChime, showLocalNotification, vibrate } from "@/lib/feedback";
 import { getPushSubscription, sendPushEvent } from "@/lib/push";
+import {
+  applyOutbox,
+  clearOfflineData,
+  isNetworkError,
+  isRetryableError,
+  loadOutbox,
+  loadSnapshot,
+  saveOutbox,
+  saveSnapshot,
+  storedSession,
+  type NewOutboxOp,
+  type OutboxOp,
+} from "@/lib/offline";
 import { errorMessage, getSupabase, readAuthErrorFromUrl } from "@/lib/supabase";
 import {
   isStatusActive,
@@ -85,7 +98,15 @@ interface AppContextValue {
   categoryFor: (name: string) => string;
   addPrice: (p: Omit<PriceEntry, "id" | "household_id" | "name_key" | "recorded_by" | "recorded_at">) => Promise<boolean>;
   deletePrice: (id: string) => Promise<void>;
+  /** Verbindung zum Server vorhanden */
+  online: boolean;
+  /** Offline gemachte Änderungen, die noch hochgeladen werden */
+  pendingCount: number;
+  /** Zeitpunkt des letzten erfolgreichen Abgleichs (für "Stand von …") */
+  lastSync: string | null;
 }
+
+const SHARED_OFFLINE = "Keine Verbindung – die Haushaltsliste braucht Internet. Dein privater Wagen funktioniert auch offline.";
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -119,6 +140,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Vor dem Start des Supabase-Clients lesen, der den Link-Teil der Adresse auswertet
   const [recovery, setRecovery] = useState(() => typeof window !== "undefined" && /type=recovery/.test(window.location.hash));
   const [authNotice] = useState(() => readAuthErrorFromUrl());
+  const [online, setOnlineState] = useState(true);
+  const [outbox, setOutbox] = useState<OutboxOp[]>([]);
+  const [lastSync, setLastSync] = useState<string | null>(null);
+  const onlineRef = useRef(true);
+  const outboxRef = useRef<OutboxOp[]>([]);
 
   const userId = session?.user.id ?? null;
   const householdId = profile?.household_id ?? null;
@@ -136,6 +162,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
   const fail = useCallback((err: unknown) => toast(errorMessage(err), "error"), [toast]);
 
+  // ---------- Offline ----------
+  /** Gerade keine Verbindung (gemeldet vom Gerät oder durch einen fehlgeschlagenen Aufruf) */
+  const isOffline = () => !onlineRef.current || (typeof navigator !== "undefined" && navigator.onLine === false);
+  const setOnline = useCallback((v: boolean) => {
+    onlineRef.current = v;
+    setOnlineState(v);
+  }, []);
+
+  useEffect(() => {
+    setOnline(navigator.onLine);
+    const off = () => setOnline(false);
+    window.addEventListener("offline", off);
+    return () => window.removeEventListener("offline", off);
+  }, [setOnline]);
+
+  const writeOutbox = useCallback(
+    (uid: string, ops: OutboxOp[]) => {
+      outboxRef.current = ops;
+      setOutbox(ops);
+      saveOutbox(uid, ops);
+    },
+    [],
+  );
+
   // Status-Ablauf neu berechnen
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -145,12 +195,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ---------- Auth ----------
   useEffect(() => {
     const sb = getSupabase();
-    sb.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      if (!data.session) setReady(true);
+    // Ohne Internet kann ein abgelaufenes Token nicht erneuert werden. Die Anmeldung bleibt aber gespeichert –
+    // dann mit ihr offline weiterarbeiten; sobald wieder Internet da ist, erneuert Supabase das Token selbst.
+    const offlineSession = () => storedSession() as unknown as Session | null;
+    // Schnellstart: gespeicherte Anmeldung sofort verwenden, statt auf die Token-Erneuerung zu warten
+    // (die kann ohne Internet bis zu 30 Sekunden dauern). Ist sie ungültig, meldet Supabase gleich SIGNED_OUT.
+    const early = offlineSession();
+    if (early) setSession((cur) => cur ?? early);
+    sb.auth.getSession().then(({ data, error }) => {
+      const fallback = !data.session && error && isNetworkError(error) ? offlineSession() : null;
+      setSession(data.session ?? fallback);
+      if (!data.session && !fallback) setReady(true);
     });
     const { data: sub } = sb.auth.onAuthStateChange((event, s) => {
       if (event === "PASSWORD_RECOVERY") setRecovery(true);
+      if (!s && event !== "SIGNED_OUT" && storedSession()) return; // offline: gespeicherte Anmeldung behalten
       setSession(s);
       if (!s) {
         setProfile(null);
@@ -195,25 +254,134 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ]);
     const firstError = [itemsRes, catalogRes, householdRes, membersRes, statusRes, pricesRes].find((r) => r.error)?.error;
     if (firstError) throw firstError;
-    setItems((itemsRes.data ?? []) as Item[]);
+    setItems(applyOutbox((itemsRes.data ?? []) as Item[], outboxRef.current, live.current.userId ?? ""));
     setCatalog((catalogRes.data ?? []) as CatalogEntry[]);
     setHousehold((householdRes.data ?? null) as Household | null);
     setMembers((membersRes.data ?? []) as Profile[]);
     setStatuses((statusRes.data ?? []) as ShopperStatus[]);
     setPrices((pricesRes.data ?? []) as PriceEntry[]);
+    setLastSync(new Date().toISOString());
   }, []);
+
+  /** Führt eine Änderung am Server aus (sofort oder beim Nachholen aus der Warteschlange). */
+  const execOp = useCallback(async (op: NewOutboxOp | OutboxOp) => {
+    const sb = getSupabase();
+    if (op.kind === "insert") {
+      const { error } = await sb.from("items").insert(op.row);
+      // Schon angekommen (Verbindung brach erst bei der Antwort ab) → zählt als erledigt
+      return error && error.code !== "23505" ? error : null;
+    }
+    if (op.kind === "update") return (await sb.from("items").update(op.patch).eq("id", op.itemId)).error;
+    if (op.kind === "delete") return (await sb.from("items").delete().eq("id", op.itemId)).error;
+    return (await sb.rpc("complete_trip", { p_scope: "private", p_store: op.store, p_total: op.total })).error;
+  }, []);
+
+  const flushing = useRef(false);
+  /** Lädt offline gemachte Änderungen der Reihe nach hoch. true = alles erledigt. */
+  const flushOutbox = useCallback(async () => {
+    if (!userId || flushing.current) return outboxRef.current.length === 0;
+    if (!outboxRef.current.length) return true;
+    if (!navigator.onLine) return false;
+    flushing.current = true;
+    try {
+      // Erst die Anmeldung erneuern, sonst würde ein abgelaufenes Token jede Änderung ablehnen
+      const { data } = await getSupabase().auth.getSession();
+      if (!data.session) return false;
+      let done = 0;
+      while (outboxRef.current.length) {
+        const op = outboxRef.current[0];
+        const error = await execOp(op);
+        if (error && isRetryableError(error)) {
+          if (isNetworkError(error)) setOnline(false);
+          return false;
+        }
+        if (error) toast(`Eine Offline-Änderung konnte nicht übernommen werden: ${errorMessage(error)}`, "error");
+        writeOutbox(userId, outboxRef.current.slice(1));
+        done++;
+      }
+      setOnline(true);
+      if (done) toast(`Offline-Änderungen übernommen ✓ (${done})`, "success");
+      return true;
+    } finally {
+      flushing.current = false;
+    }
+  }, [userId, execOp, setOnline, toast, writeOutbox]);
 
   const refreshAll = useCallback(async () => {
     if (!userId) return;
+    if (!navigator.onLine) {
+      setOnline(false);
+      setReady(true);
+      return;
+    }
     try {
+      await flushOutbox();
       const p = await loadProfile();
       await loadHouseholdData(p?.household_id ?? null);
+      setOnline(true);
     } catch (err) {
-      fail(err);
+      // Ohne Internet still bleiben – die App zeigt dann den gespeicherten Stand und einen Offline-Hinweis
+      if (isNetworkError(err)) setOnline(false);
+      else fail(err);
     } finally {
       setReady(true);
     }
-  }, [userId, loadProfile, loadHouseholdData, fail]);
+  }, [userId, flushOutbox, loadProfile, loadHouseholdData, fail, setOnline]);
+
+  // Gespeicherten Stand sofort anzeigen (schneller Start, auch ohne Internet)
+  useEffect(() => {
+    if (!userId) return;
+    const ops = loadOutbox(userId);
+    outboxRef.current = ops;
+    setOutbox(ops);
+    const snap = loadSnapshot(userId);
+    if (snap) {
+      setProfile((p) => p ?? snap.profile);
+      setHousehold((h) => h ?? snap.household);
+      setMembers((m) => (m.length ? m : snap.members));
+      setItems((list) => (list.length ? list : applyOutbox(snap.items, ops, userId)));
+      setCatalog((c) => (c.length ? c : snap.catalog));
+      setPrices((pr) => (pr.length ? pr : snap.prices));
+      setLastSync(snap.savedAt);
+      setReady(true);
+    }
+  }, [userId]);
+
+  // Stand laufend sichern (nach einem erfolgreichen Abgleich und bei jeder lokalen Änderung)
+  useEffect(() => {
+    if (!userId || !lastSync || !profile) return;
+    const t = setTimeout(() => saveSnapshot(userId, { savedAt: lastSync, profile, household, members, items, catalog, prices }), 400);
+    return () => clearTimeout(t);
+  }, [userId, lastSync, profile, household, members, items, catalog, prices]);
+
+  // Solange etwas wartet: regelmäßig versuchen (das "online"-Ereignis kommt nicht auf jedem Gerät zuverlässig)
+  useEffect(() => {
+    if (!userId || !outbox.length) return;
+    const t = setInterval(() => {
+      if (navigator.onLine) void refreshAll();
+    }, 20_000);
+    return () => clearInterval(t);
+  }, [userId, outbox.length, refreshAll]);
+
+  /** Für Aktionen, die Internet brauchen: ohne Verbindung sofort Bescheid geben statt lange zu warten. */
+  const needsOnline = useCallback(
+    (text = SHARED_OFFLINE) => {
+      if (!isOffline()) return false;
+      toast(text, "error");
+      return true;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [toast],
+  );
+
+  /** Private Änderung ohne Internet vormerken. */
+  const enqueue = useCallback(
+    (op: NewOutboxOp) => {
+      if (!userId) return;
+      writeOutbox(userId, [...outboxRef.current, { ...op, id: crypto.randomUUID() } as OutboxOp]);
+    },
+    [userId, writeOutbox],
+  );
 
   useEffect(() => {
     if (userId) void refreshAll();
@@ -348,9 +516,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // ---------- Aktionen: Konto & Haushalt ----------
   const signOut = useCallback(async () => {
+    if (outboxRef.current.length && !confirm("Es gibt noch Offline-Änderungen, die nicht hochgeladen sind. Beim Abmelden gehen sie verloren. Trotzdem abmelden?")) return;
     setRecovery(false);
+    if (userId) clearOfflineData(userId);
+    outboxRef.current = [];
+    setOutbox([]);
     await getSupabase().auth.signOut();
-  }, []);
+  }, [userId]);
 
   const requestPasswordReset = useCallback(
     async (email: string) => {
@@ -447,6 +619,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toast("Du bist in keinem Haushalt.", "error");
         return null;
       }
+      if (input.scope === "shared" && needsOnline()) return null;
       const id = crypto.randomUUID();
       const optimistic: Item = {
         id,
@@ -466,40 +639,57 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
       setItems((list) => upsertById(list, optimistic));
 
-      const { data, error } = await getSupabase()
-        .from("items")
-        .insert({
-          id,
-          scope: optimistic.scope,
-          household_id: optimistic.household_id,
-          owner_id: userId,
-          name: optimistic.name,
-          quantity: optimistic.quantity,
-          category: optimistic.category,
-          urgency: optimistic.urgency,
-          // Nur mitschicken, wenn gesetzt – so klappt alles andere auch ohne Datenbank-Update 0003
-          ...(input.offer ?? {}),
-        })
-        .select()
-        .single();
+      // Katalog lokal mitlernen (Server macht das per Trigger)
+      const learn = (row: Item) =>
+        setCatalog((list) => {
+          const key = normalizeKey(row.name);
+          const existing = list.find((c) => c.scope === row.scope && normalizeKey(c.name) === key);
+          const entry: CatalogEntry = existing
+            ? { ...existing, use_count: existing.use_count + 1, category: row.category, last_quantity: row.quantity ?? existing.last_quantity, last_used_at: row.created_at }
+            : { id: `local-${row.id}`, scope: row.scope, name: row.name, name_key: key, category: row.category, last_quantity: row.quantity, use_count: 1, last_used_at: row.created_at };
+          return [entry, ...list.filter((c) => c !== existing)];
+        });
+
+      const insertRow = {
+        id,
+        scope: optimistic.scope,
+        household_id: optimistic.household_id,
+        owner_id: userId,
+        name: optimistic.name,
+        quantity: optimistic.quantity,
+        category: optimistic.category,
+        urgency: optimistic.urgency,
+        // Privat: Zeitpunkt vom Gerät behalten (auch wenn erst später hochgeladen). Geteilt: Server-Zeit (für das NEU-Abzeichen)
+        ...(input.scope === "private" ? { created_at: optimistic.created_at } : {}),
+        // Nur mitschicken, wenn gesetzt – so klappt alles andere auch ohne Datenbank-Update 0003
+        ...(input.offer ?? {}),
+      };
+
+      // Privat und offline: lokal behalten und später hochladen
+      const queueOffline = () => {
+        enqueue({ kind: "insert", row: insertRow });
+        learn(optimistic);
+        return optimistic;
+      };
+      if (input.scope === "private" && isOffline()) return queueOffline();
+
+      const { data, error } = await getSupabase().from("items").insert(insertRow).select().single();
 
       if (error) {
+        if (input.scope === "private" && isNetworkError(error)) {
+          setOnline(false);
+          return queueOffline();
+        }
         setItems((list) => list.filter((x) => x.id !== id));
-        fail(error);
+        if (isNetworkError(error)) {
+          setOnline(false);
+          toast(SHARED_OFFLINE, "error");
+        } else fail(error);
         return null;
       }
       const row = data as Item;
       setItems((list) => upsertById(list, row));
-
-      // Katalog lokal mitlernen (Server macht das per Trigger)
-      setCatalog((list) => {
-        const key = normalizeKey(row.name);
-        const existing = list.find((c) => c.scope === row.scope && normalizeKey(c.name) === key);
-        const entry: CatalogEntry = existing
-          ? { ...existing, use_count: existing.use_count + 1, category: row.category, last_quantity: row.quantity ?? existing.last_quantity, last_used_at: row.created_at }
-          : { id: `local-${row.id}`, scope: row.scope, name: row.name, name_key: key, category: row.category, last_quantity: row.quantity, use_count: 1, last_used_at: row.created_at };
-        return [entry, ...list.filter((c) => c !== existing)];
-      });
+      learn(row);
 
       if (row.scope === "shared" && row.deferred) {
         const who = checkoutLock && checkoutLock.user_id !== userId ? memberName(checkoutLock.user_id) : "Jemand";
@@ -514,63 +704,102 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return row;
     },
-    [userId, householdId, checkoutLock, otherStatuses, memberName, toast, fail],
+    [userId, householdId, checkoutLock, otherStatuses, memberName, toast, fail, enqueue, setOnline, needsOnline],
   );
 
   const updateItem = useCallback<AppContextValue["updateItem"]>(
     async (id, patch) => {
       const before = items.find((x) => x.id === id);
       if (!before) return;
+      if (before.scope === "shared" && needsOnline()) return;
       setItems((list) => list.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+      const learnCategory = () => {
+        if (patch.category && patch.category !== before.category) {
+          setCatalog((list) =>
+            list.map((c) => (c.scope === before.scope && normalizeKey(c.name) === normalizeKey(before.name) ? { ...c, category: patch.category! } : c)),
+          );
+        }
+      };
+      const priv = before.scope === "private";
+      if (priv && isOffline()) {
+        enqueue({ kind: "update", itemId: id, patch });
+        return learnCategory();
+      }
       const { data, error } = await getSupabase().from("items").update(patch).eq("id", id).select().single();
       if (error) {
+        if (priv && isNetworkError(error)) {
+          setOnline(false);
+          enqueue({ kind: "update", itemId: id, patch });
+          return learnCategory();
+        }
         setItems((list) => list.map((x) => (x.id === id ? before : x)));
+        if (isNetworkError(error)) {
+          setOnline(false);
+          return toast(SHARED_OFFLINE, "error");
+        }
         return fail(error);
       }
       setItems((list) => upsertById(list, data as Item));
-      if (patch.category && patch.category !== before.category) {
-        setCatalog((list) =>
-          list.map((c) => (c.scope === before.scope && normalizeKey(c.name) === normalizeKey(before.name) ? { ...c, category: patch.category! } : c)),
-        );
-      }
+      learnCategory();
     },
-    [items, fail],
+    [items, fail, enqueue, setOnline, toast, needsOnline],
   );
 
   const toggleItem = useCallback(
     async (id: string) => {
       const before = items.find((x) => x.id === id);
       if (!before || !userId) return;
+      if (before.scope === "shared" && needsOnline()) return;
       const checked = !before.checked;
       setItems((list) =>
         list.map((x) => (x.id === id ? { ...x, checked, checked_by: checked ? userId : null, checked_at: checked ? new Date().toISOString() : null } : x)),
       );
       if (checked) vibrate(15);
+      const priv = before.scope === "private";
+      if (priv && isOffline()) return enqueue({ kind: "update", itemId: id, patch: { checked } });
       const { error } = await getSupabase().from("items").update({ checked }).eq("id", id);
       if (error) {
+        if (priv && isNetworkError(error)) {
+          setOnline(false);
+          return enqueue({ kind: "update", itemId: id, patch: { checked } });
+        }
         setItems((list) => list.map((x) => (x.id === id ? before : x)));
-        fail(error);
+        if (isNetworkError(error)) {
+          setOnline(false);
+          toast(SHARED_OFFLINE, "error");
+        } else fail(error);
       }
     },
-    [items, userId, fail],
+    [items, userId, fail, enqueue, setOnline, toast, needsOnline],
   );
 
   const deleteItem = useCallback(
     async (id: string) => {
       const before = items.find((x) => x.id === id);
+      if (before?.scope === "shared" && needsOnline()) return;
       setItems((list) => list.filter((x) => x.id !== id));
+      const priv = before?.scope === "private";
+      if (priv && isOffline()) return enqueue({ kind: "delete", itemId: id });
       const { error } = await getSupabase().from("items").delete().eq("id", id);
       if (error) {
+        if (priv && isNetworkError(error)) {
+          setOnline(false);
+          return enqueue({ kind: "delete", itemId: id });
+        }
         if (before) setItems((list) => upsertById(list, before));
-        fail(error);
+        if (isNetworkError(error)) {
+          setOnline(false);
+          toast(SHARED_OFFLINE, "error");
+        } else fail(error);
       }
     },
-    [items, fail],
+    [items, fail, enqueue, setOnline, toast, needsOnline],
   );
 
   // ---------- Aktionen: Einkaufsstatus ----------
   const setShopperStatus = useCallback(
     async (state: ShopperState | null, store?: string | null) => {
+      if (needsOnline("Keine Verbindung – der Laden-Status braucht Internet, damit die anderen ihn sehen.")) return;
       const { data, error } = await getSupabase().rpc("set_shopper_status", { p_state: state, p_store: store ?? null });
       if (error) return fail(error);
       if (state === null) {
@@ -586,27 +815,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [userId, householdId, loadHouseholdData, fail],
+    [userId, householdId, loadHouseholdData, fail, needsOnline],
   );
 
   const completeTrip = useCallback(
     async (scope: Scope, store: string | null, total: number | null) => {
+      const queueTrip = () => {
+        enqueue({ kind: "complete_trip", store, total });
+        setItems((list) => list.filter((x) => !(x.scope === "private" && x.checked)));
+        toast("Einkauf abgeschlossen ✓ – wird im Verlauf gespeichert, sobald du wieder online bist.", "success");
+        return true;
+      };
+      if (scope === "private" && isOffline()) return queueTrip();
+      if (needsOnline()) return false;
       const { error } = await getSupabase().rpc("complete_trip", { p_scope: scope, p_store: store, p_total: total });
       if (error) {
-        fail(error);
+        if (scope === "private" && isNetworkError(error)) {
+          setOnline(false);
+          return queueTrip();
+        }
+        if (isNetworkError(error)) {
+          setOnline(false);
+          toast(SHARED_OFFLINE, "error");
+        } else fail(error);
         return false;
       }
       await loadHouseholdData(householdId);
       toast("Einkauf abgeschlossen und im Verlauf gespeichert ✓", "success");
       return true;
     },
-    [householdId, loadHouseholdData, fail, toast],
+    [householdId, loadHouseholdData, fail, toast, enqueue, setOnline, needsOnline],
   );
 
   // ---------- Aktionen: Preise ----------
   const addPrice = useCallback<AppContextValue["addPrice"]>(
     async (p) => {
       if (!householdId || !userId) return false;
+      if (needsOnline("Keine Verbindung – Preise und Angebote brauchen Internet.")) return false;
       const { data, error } = await getSupabase()
         .from("prices")
         .insert({ ...p, household_id: householdId, recorded_by: userId })
@@ -620,16 +865,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast(p.is_offer ? "Angebot gespeichert 🔥" : "Preis gespeichert", "success");
       return true;
     },
-    [householdId, userId, fail, toast],
+    [householdId, userId, fail, toast, needsOnline],
   );
 
   const deletePrice = useCallback(
     async (id: string) => {
+      if (needsOnline("Keine Verbindung – Preise und Angebote brauchen Internet.")) return;
       setPrices((list) => list.filter((x) => x.id !== id));
       const { error } = await getSupabase().from("prices").delete().eq("id", id);
       if (error) fail(error);
     },
-    [fail],
+    [fail, needsOnline],
   );
 
   const value: AppContextValue = {
@@ -674,6 +920,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     categoryFor,
     addPrice,
     deletePrice,
+    online,
+    pendingCount: outbox.length,
+    lastSync,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

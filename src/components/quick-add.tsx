@@ -23,7 +23,7 @@ interface Suggestion {
 }
 
 export function QuickAdd({ scope }: { scope: Scope }) {
-  const { addItem, catalog, items, categoryFor, checkoutLock, memberName, userId } = useApp();
+  const { addItem, catalog, items, categoryFor, checkoutLock, memberName, userId, online } = useApp();
   const [text, setText] = useState("");
   const [urgency, setUrgency] = useState<Urgency>("normal");
   const [categoryOverride, setCategoryOverride] = useState<string | null>(null);
@@ -90,6 +90,8 @@ export function QuickAdd({ scope }: { scope: Scope }) {
       .map((x) => x.s);
   }, [catalog, scope, parsed.name, openNames]);
 
+  // Die Haushaltsliste braucht Internet (alle sollen es live sehen); der private Wagen geht auch offline
+  const sharedOffline = scope === "shared" && !online;
   const locked = scope === "shared" && checkoutLock;
   const lockedByOther = locked && checkoutLock.user_id !== userId;
 
@@ -171,7 +173,8 @@ export function QuickAdd({ scope }: { scope: Scope }) {
             }}
             onBlur={() => setTimeout(() => setFocused(false), 150)}
             onKeyDown={onKeyDown}
-            placeholder={scope === "shared" ? "Was fehlt? z. B. „2x Milch“" : "Für mich besorgen …"}
+            placeholder={sharedOffline ? "Offline – Haushaltsliste nur ansehen" : scope === "shared" ? "Was fehlt? z. B. „2x Milch“" : "Für mich besorgen …"}
+            disabled={sharedOffline}
             className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base outline-none placeholder:text-stone-400"
             enterKeyHint="done"
             autoComplete="off"
@@ -179,7 +182,7 @@ export function QuickAdd({ scope }: { scope: Scope }) {
           />
           <button
             type="submit"
-            disabled={!parsed.name}
+            disabled={!parsed.name || sharedOffline}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white transition active:scale-95 disabled:bg-stone-200 disabled:text-stone-400"
             aria-label="Hinzufügen"
           >
