@@ -6,8 +6,13 @@ export function isPushConfigured() {
   return Boolean(VAPID_PUBLIC_KEY);
 }
 
+/** Läuft in der Windows-App (Electron)? Dort gibt es keinen Push-Dienst, aber normale Hinweise. */
+export function isDesktopApp() {
+  return typeof navigator !== "undefined" && /KorbDesktop|Electron/.test(navigator.userAgent);
+}
+
 export function pushSupported() {
-  return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  return typeof window !== "undefined" && !isDesktopApp() && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
 function urlBase64ToUint8Array(base64: string) {

@@ -89,6 +89,21 @@ npx supabase start -x studio,imgproxy,storage-api,edge-runtime,logflare,vector,p
 
 `npx supabase status` zeigt dann die lokale API-URL und den anon key für `.env.local`.
 
+## Windows-App
+
+Im Ordner [`desktop/`](desktop/) liegt eine Windows-App (Electron), die Korb in einem eigenen Fenster zeigt –
+mit Startmenü-Eintrag, Desktop-Verknüpfung, Windows-Hinweisen und gemerkter Fenstergröße. Inhalte und Updates
+kommen weiter von der Website; offline startet sie aus dem Zwischenspeicher.
+
+Installationsdatei bauen (unter Linux mit `nsis`, unter Windows mit installiertem NSIS):
+
+```bash
+cd desktop && npm install && npm run dist   # → desktop/dist/Korb-Setup-1.0.0.exe
+```
+
+Die Datei ist nicht signiert: Windows zeigt beim ersten Start „Der Computer wurde durch Windows geschützt“ →
+**Weitere Informationen → Trotzdem ausführen**.
+
 ## Projektstruktur
 
 ```

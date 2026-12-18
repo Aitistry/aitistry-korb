@@ -1,0 +1,45 @@
+{
+  "name": "korb-desktop",
+  "productName": "Korb",
+  "version": "1.0.0",
+  "description": "Korb – der gemeinsame Einkaufswagen für euren Haushalt (Windows-App)",
+  "author": "Aitistry",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --win dir --x64",
+    "dist": "electron-builder --win dir --x64 && makensis -V2 -DVERSION=$npm_package_version installer.nsi"
+  },
+  "build": {
+    "appId": "de.aitistry.korb",
+    "productName": "Korb",
+    "copyright": "Aitistry",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "offline.html",
+      "build/icon.png",
+      "build/icon.ico"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

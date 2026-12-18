@@ -55,7 +55,9 @@ export async function showLocalNotification(title: string, body: string, tag?: s
   if (typeof window === "undefined" || !("Notification" in window)) return;
   if (Notification.permission !== "granted") return;
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
+    // Windows-App: Hinweise direkt über Windows (Service-Worker-Hinweise gibt es dort nicht)
+    const desktop = /KorbDesktop|Electron/.test(navigator.userAgent);
+    const reg = desktop ? null : await navigator.serviceWorker?.getRegistration();
     if (reg) await reg.showNotification(title, { body, tag, icon: "/icons/icon-192.png", badge: "/icons/badge-96.png" });
     else new Notification(title, { body, tag, icon: "/icons/icon-192.png" });
   } catch {
