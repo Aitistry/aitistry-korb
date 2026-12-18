@@ -42,8 +42,8 @@ function Banner({ status, name, profile, onDismiss }: { status: ShopperStatus; n
         <div className="relative">
           <Avatar profile={profile} name={name} size={40} ring />
           <span className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-            <span className="relative inline-flex h-4 w-4 items-center justify-center rounded-full bg-white text-[9px]">{inStore ? "🛒" : "🔒"}</span>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-card opacity-75" />
+            <span className="relative inline-flex h-4 w-4 items-center justify-center rounded-full bg-card text-[9px]">{inStore ? "🛒" : "🔒"}</span>
           </span>
         </div>
         <div className="min-w-0">
@@ -88,14 +88,14 @@ export function ShopperControls() {
             unlockAudio();
             setPickerOpen(true);
           }}
-          className="group flex w-full items-center gap-3 rounded-3xl bg-stone-900 p-4 text-left text-white shadow-lg shadow-stone-900/20 transition active:scale-[0.99]"
+          className="group flex w-full items-center gap-3 rounded-3xl bg-ink p-4 text-left text-white shadow-lg shadow-stone-900/20 transition active:scale-[0.99]"
         >
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500 text-xl">🛒</span>
           <span className="flex-1">
             <span className="block font-bold">Ich bin jetzt im Laden</span>
-            <span className="block text-sm text-stone-300">Alle im Haushalt bekommen sofort Bescheid</span>
+            <span className="block text-sm text-white/70">Alle im Haushalt bekommen sofort Bescheid</span>
           </span>
-          <MapPin className="text-stone-400 transition group-hover:text-white" size={20} />
+          <MapPin className="text-white/60 transition group-hover:text-white" size={20} />
         </button>
         <StorePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={(store) => run(() => setShopperStatus("in_store", store))} />
       </>
@@ -120,7 +120,7 @@ export function ShopperControls() {
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
         {atCheckout ? (
-          <button disabled={busy} onClick={() => run(() => setShopperStatus("in_store"))} className="flex items-center justify-center gap-1.5 rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 ring-1 ring-stone-200">
+          <button disabled={busy} onClick={() => run(() => setShopperStatus("in_store"))} className="flex items-center justify-center gap-1.5 rounded-2xl bg-card px-3 py-2.5 text-sm font-semibold text-stone-700 ring-1 ring-stone-200">
             <StoreIcon size={16} /> Zurück in den Laden
           </button>
         ) : (
@@ -129,11 +129,11 @@ export function ShopperControls() {
           </button>
         )}
         {checkedCount > 0 ? (
-          <button disabled={busy} onClick={() => setCompleteOpen(true)} className="flex items-center justify-center gap-1.5 rounded-2xl bg-stone-900 px-3 py-2.5 text-sm font-semibold text-white">
+          <button disabled={busy} onClick={() => setCompleteOpen(true)} className="flex items-center justify-center gap-1.5 rounded-2xl bg-ink px-3 py-2.5 text-sm font-semibold text-white">
             <ShoppingCart size={16} /> Abschließen
           </button>
         ) : (
-          <button disabled={busy} onClick={() => run(() => setShopperStatus(null))} className="flex items-center justify-center gap-1.5 rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 ring-1 ring-stone-200">
+          <button disabled={busy} onClick={() => run(() => setShopperStatus(null))} className="flex items-center justify-center gap-1.5 rounded-2xl bg-card px-3 py-2.5 text-sm font-semibold text-stone-700 ring-1 ring-stone-200">
             <LogOut size={16} /> Beenden
           </button>
         )}

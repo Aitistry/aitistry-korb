@@ -65,7 +65,7 @@ export function AuthScreen() {
   if (sent) {
     return (
       <Shell>
-        <div className="rounded-3xl bg-white p-6 text-center shadow-sm">
+        <div className="rounded-3xl bg-card p-6 text-center shadow-sm">
           <Mail className="mx-auto mb-3 text-emerald-600" size={40} />
           <h2 className="mb-2 text-xl font-bold">Schau in dein Postfach</h2>
           <p className="text-stone-600">
@@ -92,7 +92,7 @@ export function AuthScreen() {
   if (mode === "forgot") {
     return (
       <Shell>
-        <form onSubmit={submit} className="space-y-4 rounded-3xl bg-white p-6 shadow-sm">
+        <form onSubmit={submit} className="space-y-4 rounded-3xl bg-card p-6 shadow-sm">
           <button type="button" onClick={() => switchMode("login")} className="flex items-center gap-1 text-sm font-semibold text-stone-500">
             <ArrowLeft size={16} /> Zurück
           </button>
@@ -114,14 +114,14 @@ export function AuthScreen() {
 
   return (
     <Shell>
-      <form onSubmit={submit} className="space-y-4 rounded-3xl bg-white p-6 shadow-sm">
+      <form onSubmit={submit} className="space-y-4 rounded-3xl bg-card p-6 shadow-sm">
         <div className="grid grid-cols-2 rounded-2xl bg-stone-100 p-1 text-sm font-semibold">
           {(["login", "register"] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => switchMode(m)}
-              className={`rounded-xl py-2 transition ${mode === m ? "bg-white text-stone-900 shadow-sm" : "text-stone-500"}`}
+              className={`rounded-xl py-2 transition ${mode === m ? "bg-card text-stone-900 shadow-sm" : "text-stone-500"}`}
             >
               {m === "login" ? "Anmelden" : "Registrieren"}
             </button>
@@ -185,7 +185,7 @@ export function ResetPasswordScreen() {
 
   return (
     <Shell>
-      <form onSubmit={submit} className="space-y-4 rounded-3xl bg-white p-6 shadow-sm">
+      <form onSubmit={submit} className="space-y-4 rounded-3xl bg-card p-6 shadow-sm">
         <div className="flex items-center gap-2">
           <KeyRound className="text-emerald-600" size={22} />
           <h2 className="text-xl font-bold text-stone-900">Neues Passwort festlegen</h2>

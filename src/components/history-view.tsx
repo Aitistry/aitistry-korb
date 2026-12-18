@@ -60,15 +60,15 @@ export function HistoryView() {
   return (
     <div className="space-y-3">
       {monthTotal > 0 && (
-        <div className="rounded-3xl bg-gradient-to-br from-stone-900 to-stone-700 p-4 text-white">
-          <p className="text-xs uppercase tracking-wide text-stone-300">Haushalt diesen Monat</p>
+        <div className="rounded-3xl bg-gradient-to-br from-ink to-ink-2 p-4 text-white">
+          <p className="text-xs uppercase tracking-wide text-white/70">Haushalt diesen Monat</p>
           <p className="text-2xl font-extrabold">{formatEuro(monthTotal)}</p>
         </div>
       )}
       {trips.map((t) => {
         const open = openId === t.id;
         return (
-          <article key={t.id} className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-stone-200/60">
+          <article key={t.id} className="overflow-hidden rounded-3xl bg-card shadow-sm ring-1 ring-stone-200/60">
             <button onClick={() => setOpenId(open ? null : t.id)} className="flex w-full items-center gap-3 p-4 text-left">
               <Avatar profile={member(t.user_id)} name={memberName(t.user_id)} size={36} />
               <div className="min-w-0 flex-1">

@@ -70,7 +70,7 @@ export function ItemList({ scope }: { scope: Scope }) {
               <span className="text-base">{cat.emoji}</span> {cat.label}
               <span className="font-medium text-stone-400">{list.length}</span>
             </h3>
-            <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-stone-200/60">
+            <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-card shadow-sm ring-1 ring-stone-200/60">
               {list.map((it) => (
                 <ItemRow key={it.id} item={it} fresh={isFresh(it)} insight={insightFor(it.name, grouped)} onEdit={() => setEditing(it)} />
               ))}
@@ -99,7 +99,7 @@ export function ItemList({ scope }: { scope: Scope }) {
             <ChevronDown size={14} className={`ml-auto transition ${showDone ? "rotate-180" : ""}`} />
           </button>
           {showDone && (
-            <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white/60 ring-1 ring-stone-200/60">
+            <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-card/60 ring-1 ring-stone-200/60">
               {done.map((it) => (
                 <ItemRow key={it.id} item={it} fresh={false} insight={null} onEdit={() => setEditing(it)} />
               ))}

@@ -1,9 +1,10 @@
 "use client";
 
-import { Bell, BellOff, Check, Copy, Download, KeyRound, LogOut, Share2 } from "lucide-react";
+import { Bell, BellOff, Check, Copy, Download, KeyRound, LogOut, Monitor, Moon, Share2, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { disableNotifications, enableNotifications, isPushConfigured } from "@/lib/push";
 import { errorMessage } from "@/lib/supabase";
+import { getThemePref, setThemePref, type ThemePref } from "@/lib/theme";
 import { useApp } from "./app-context";
 import { Avatar, Field, Sheet, inputClass, primaryButton, secondaryButton } from "./ui";
 
@@ -145,6 +146,8 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
 
       <ChangePassword />
 
+      <ThemeSwitch />
+
       <section className="space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500">Benachrichtigungen & App</h3>
         <button onClick={toggleNotifications} className={`${secondaryButton} w-full justify-start`} disabled={permission === "unsupported"}>
@@ -193,6 +196,40 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
         </button>
       </section>
     </div>
+  );
+}
+
+function ThemeSwitch() {
+  const [pref, setPref] = useState<ThemePref>("system");
+  useEffect(() => setPref(getThemePref()), []);
+  const options: { id: ThemePref; label: string; icon: typeof Sun }[] = [
+    { id: "system", label: "Automatisch", icon: Monitor },
+    { id: "light", label: "Hell", icon: Sun },
+    { id: "dark", label: "Dunkel", icon: Moon },
+  ];
+  return (
+    <section className="space-y-3">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500">Darstellung</h3>
+      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1" role="radiogroup" aria-label="Darstellung">
+        {options.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            role="radio"
+            aria-checked={pref === id}
+            onClick={() => {
+              setPref(id);
+              setThemePref(id);
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-sm font-semibold transition ${
+              pref === id ? "bg-card text-stone-900 shadow-sm" : "text-stone-500"
+            }`}
+          >
+            <Icon size={16} className="shrink-0" /> {label}
+          </button>
+        ))}
+      </div>
+      {pref === "system" && <p className="text-xs text-stone-400">Folgt der Einstellung von Windows bzw. deinem Handy.</p>}
+    </section>
   );
 }
 

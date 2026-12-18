@@ -11,7 +11,7 @@ export function Avatar({ profile, name, size = 28, ring = false }: { profile?: P
   return (
     <span
       title={label}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white ${ring ? "ring-2 ring-white" : ""}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white ${ring ? "ring-2 ring-card" : ""}`}
       style={{ width: size, height: size, fontSize: size * 0.4, background: profile?.color ?? "#a8a29e" }}
     >
       {initials(label)}
@@ -35,8 +35,8 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <button aria-label="Schließen" className="animate-fade-in absolute inset-0 bg-stone-900/40 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="animate-slide-up relative max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:rounded-3xl">
+      <button aria-label="Schließen" className="animate-fade-in absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="animate-slide-up relative max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-card px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:rounded-3xl">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden" />
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-lg font-bold text-stone-900">{title}</h2>
@@ -53,13 +53,13 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 export function Toasts() {
   const { toasts, dismissToast } = useApp();
   const tones = {
-    info: "bg-stone-900 text-white",
+    info: "bg-ink text-white",
     success: "bg-emerald-600 text-white",
     warning: "bg-amber-400 text-amber-950",
     error: "bg-red-600 text-white",
   } as const;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex flex-col items-center gap-2 px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6 lg:left-64">
       {toasts.map((t) => (
         <button
           key={t.id}
@@ -86,13 +86,13 @@ export function Field({ label, children, hint, group = false }: { label: string;
 }
 
 export const inputClass =
-  "w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-base text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15";
+  "w-full rounded-2xl border border-stone-200 bg-card px-4 py-3 text-base text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15";
 
 export const primaryButton =
   "inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white shadow-sm shadow-emerald-600/20 transition active:scale-[0.98] hover:bg-emerald-700 disabled:opacity-50";
 
 export const secondaryButton =
-  "inline-flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-5 py-3 font-semibold text-stone-700 transition active:scale-[0.98] hover:bg-stone-50 disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-card px-5 py-3 font-semibold text-stone-700 transition active:scale-[0.98] hover:bg-stone-50 disabled:opacity-50";
 
 export function Chip({ active, onClick, children, className = "" }: { active?: boolean; onClick?: () => void; children: ReactNode; className?: string }) {
   return (
@@ -100,7 +100,7 @@ export function Chip({ active, onClick, children, className = "" }: { active?: b
       type="button"
       onClick={onClick}
       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition active:scale-95 ${
-        active ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+        active ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-200 bg-card text-stone-700 hover:bg-stone-50"
       } ${className}`}
     >
       {children}

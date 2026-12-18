@@ -43,7 +43,7 @@ export function HouseholdSetup() {
         <p className="mt-1 text-stone-500">Gründe einen Haushalt oder tritt einem bei, um gemeinsam einzukaufen.</p>
       </div>
 
-      <form onSubmit={onJoin} className={`space-y-3 rounded-3xl bg-white p-5 shadow-sm ${code ? "ring-2 ring-emerald-500" : ""}`}>
+      <form onSubmit={onJoin} className={`space-y-3 rounded-3xl bg-card p-5 shadow-sm ${code ? "ring-2 ring-emerald-500" : ""}`}>
         <div className="flex items-center gap-2 font-bold text-stone-900">
           <Users size={20} className="text-emerald-600" /> Mit Einladungscode beitreten
         </div>
@@ -63,7 +63,7 @@ export function HouseholdSetup() {
 
       <div className="text-center text-sm text-stone-400">oder</div>
 
-      <form onSubmit={onCreate} className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
+      <form onSubmit={onCreate} className="space-y-3 rounded-3xl bg-card p-5 shadow-sm">
         <div className="flex items-center gap-2 font-bold text-stone-900">
           <Home size={20} className="text-emerald-600" /> Neuen Haushalt gründen
         </div>

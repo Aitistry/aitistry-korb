@@ -67,7 +67,7 @@ function NotConfigured() {
         Es fehlen die Supabase-Zugangsdaten. Lege eine Datei <code className="rounded bg-stone-200 px-1">.env.local</code> an (Vorlage:{" "}
         <code className="rounded bg-stone-200 px-1">.env.example</code>) und starte den Server neu:
       </p>
-      <pre className="overflow-x-auto rounded-2xl bg-stone-900 p-4 text-sm text-stone-100">
+      <pre className="overflow-x-auto rounded-2xl bg-ink p-4 text-sm text-stone-100">
         {`NEXT_PUBLIC_SUPABASE_URL=https://xyz.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...`}
       </pre>

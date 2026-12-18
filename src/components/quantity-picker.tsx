@@ -53,7 +53,7 @@ export function QuantityPicker({
           }}
           onBlur={() => setDraft(null)}
           inputMode="decimal"
-          className="h-10 w-20 rounded-2xl border border-stone-200 bg-white text-center text-base font-semibold outline-none focus:border-emerald-500"
+          className="h-10 w-20 rounded-2xl border border-stone-200 bg-card text-center text-base font-semibold outline-none focus:border-emerald-500"
           aria-label="Menge"
         />
         <button
@@ -98,7 +98,7 @@ function UnitChip({ active, onClick, children }: { active: boolean; onClick: () 
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium transition active:scale-95 ${
-        active ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-200 bg-white text-stone-700"
+        active ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-200 bg-card text-stone-700"
       }`}
     >
       {children}

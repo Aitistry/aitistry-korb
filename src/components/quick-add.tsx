@@ -150,7 +150,7 @@ export function QuickAdd({ scope }: { scope: Scope }) {
         </div>
       )}
 
-      <form onSubmit={onSubmit} className="rounded-3xl bg-white p-2 shadow-sm ring-1 ring-stone-200/70 focus-within:ring-2 focus-within:ring-emerald-500">
+      <form onSubmit={onSubmit} className="rounded-3xl bg-card p-2 shadow-sm ring-1 ring-stone-200/70 focus-within:ring-2 focus-within:ring-emerald-500">
         <div className="flex items-center gap-2">
           <input
             ref={inputRef}
@@ -246,7 +246,7 @@ export function QuickAdd({ scope }: { scope: Scope }) {
       </form>
 
       {showSuggestions && (
-        <div className="animate-fade-in absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-stone-200">
+        <div className="animate-fade-in absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl bg-card shadow-xl ring-1 ring-stone-200">
           {!text && <div className="px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Häufig gekauft</div>}
           <ul className="py-1">
             {suggestions.map((s, i) => {

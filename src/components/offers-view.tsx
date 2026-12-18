@@ -58,7 +58,7 @@ export function OffersView() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:columns-2 lg:gap-6 lg:space-y-0 lg:[&>*]:mb-6 lg:[&>*]:break-inside-avoid">
       <button onClick={() => openAdd()} className={`${primaryButton} w-full`}>
         <Plus size={18} /> Preis oder Angebot eintragen
       </button>
@@ -90,7 +90,7 @@ export function OffersView() {
       {storeRanking.length > 0 && (
         <section>
           <SectionTitle icon="💡">Wo lohnt sich der Einkauf?</SectionTitle>
-          <div className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-stone-200/60">
+          <div className="rounded-3xl bg-card p-4 shadow-sm ring-1 ring-stone-200/60">
             <ul className="space-y-2">
               {storeRanking.map(([store, t], i) => (
                 <li key={store} className="flex items-center gap-3">
@@ -112,7 +112,7 @@ export function OffersView() {
         {listInsights.length === 0 ? (
           <p className="px-1 text-sm text-stone-400">Deine Listen sind leer.</p>
         ) : (
-          <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-stone-200/60">
+          <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-card shadow-sm ring-1 ring-stone-200/60">
             {listInsights.map(({ name, category, insight }) => (
               <li key={name}>
                 <button onClick={() => (insight.best ? setDetail(name) : openAdd(name))} className="flex w-full items-center gap-3 px-4 py-3 text-left">
@@ -138,7 +138,7 @@ export function OffersView() {
       {otherOffers.length > 0 && (
         <section>
           <SectionTitle icon="🏷️">Weitere aktuelle Angebote</SectionTitle>
-          <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-stone-200/60">
+          <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-card shadow-sm ring-1 ring-stone-200/60">
             {otherOffers.map((p) => (
               <li key={p.id} className="flex items-center gap-2 py-1 pl-4 pr-2">
                 <button onClick={() => setCartOffer(p)} className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left" aria-label={`Angebot ${p.name} öffnen`}>
@@ -168,7 +168,7 @@ export function OffersView() {
         <SectionTitle icon="📰">Prospekte der Läden</SectionTitle>
         <div className="grid grid-cols-3 gap-2">
           {STORES.filter((s) => s.url).map((s) => (
-            <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1 rounded-2xl bg-white px-2 py-3 text-sm font-semibold text-stone-700 shadow-sm ring-1 ring-stone-200/60">
+            <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1 rounded-2xl bg-card px-2 py-3 text-sm font-semibold text-stone-700 shadow-sm ring-1 ring-stone-200/60">
               {s.name} <ExternalLink size={12} className="text-stone-400" />
             </a>
           ))}
