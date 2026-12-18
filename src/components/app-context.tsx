@@ -375,7 +375,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const finishRecovery = useCallback(() => {
     setRecovery(false);
     // Link-Reste (#access_token…) aus der Adresse entfernen
-    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (window.location.href.includes("#")) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
 
   const updateProfile = useCallback<AppContextValue["updateProfile"]>(
