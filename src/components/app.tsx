@@ -4,7 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { AppProvider, useApp } from "./app-context";
-import { AuthScreen, Logo } from "./auth-screen";
+import { AuthScreen, Logo, ResetPasswordScreen } from "./auth-screen";
 import { HouseholdSetup, JOIN_CODE_KEY } from "./household-setup";
 import { MainScreen } from "./main-screen";
 import { Toasts } from "./ui";
@@ -29,7 +29,9 @@ export function App() {
 }
 
 function Gate() {
-  const { ready, session, profile, signOut } = useApp();
+  const { ready, session, profile, signOut, recovery } = useApp();
+  // Über den "Passwort zurücksetzen"-Link gekommen: zuerst neues Passwort festlegen
+  if (recovery && session) return <ResetPasswordScreen />;
   if (!ready || (session && !profile)) return <Splash onEscape={session ? signOut : undefined} />;
   if (!session) return <AuthScreen />;
   if (!profile?.household_id) return <HouseholdSetup />;

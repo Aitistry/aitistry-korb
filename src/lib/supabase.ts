@@ -16,7 +16,9 @@ export function getSupabase(): SupabaseClient {
   }
   if (!client) {
     client = createClient(url, anonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" },
+      // "implicit": Links aus E-Mails (Bestätigung, Passwort zurücksetzen) funktionieren so auch,
+      // wenn sie in einem anderen Browser oder auf einem anderen Gerät geöffnet werden.
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" },
       realtime: { params: { eventsPerSecond: 10 } },
     });
   }
@@ -32,5 +34,20 @@ export function errorMessage(err: unknown): string {
   if (/User already registered/i.test(msg)) return "Für diese E-Mail gibt es schon ein Konto.";
   if (/Password should be at least/i.test(msg)) return "Das Passwort muss mindestens 6 Zeichen haben.";
   if (/Failed to fetch|NetworkError/i.test(msg)) return "Keine Verbindung – bitte Internet prüfen.";
+  if (/rate limit|only request this after|security purposes/i.test(msg))
+    return "Zu viele Versuche – bitte warte ein paar Minuten und versuche es dann erneut.";
+  if (/should be different from the old password/i.test(msg)) return "Das neue Passwort muss sich vom alten unterscheiden.";
+  if (/Auth session missing|session_not_found/i.test(msg)) return "Der Link ist abgelaufen. Bitte fordere einen neuen an.";
+  if (/otp_expired|expired|invalid/i.test(msg) && /link|token|otp/i.test(msg)) return "Der Link ist abgelaufen oder ungültig. Bitte fordere einen neuen an.";
   return msg;
+}
+
+/** Liest Fehler aus einem zurückgekehrten E-Mail-Link (z. B. "#error_code=otp_expired"). */
+export function readAuthErrorFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.hash.replace(/^#/, "") || window.location.search);
+  const code = params.get("error_code") ?? params.get("error");
+  if (!code) return null;
+  if (code === "otp_expired") return "Der Link ist abgelaufen oder wurde schon benutzt. Bitte fordere einen neuen an.";
+  return params.get("error_description")?.replace(/\+/g, " ") ?? "Der Link hat leider nicht funktioniert.";
 }

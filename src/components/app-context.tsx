@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { guessCategory, normalizeKey } from "@/lib/categories";
 import { playChime, showLocalNotification, vibrate } from "@/lib/feedback";
 import { getPushSubscription, sendPushEvent } from "@/lib/push";
-import { errorMessage, getSupabase } from "@/lib/supabase";
+import { errorMessage, getSupabase, readAuthErrorFromUrl } from "@/lib/supabase";
 import {
   isStatusActive,
   type CatalogEntry,
@@ -45,6 +45,10 @@ interface AppContextValue {
   catalog: CatalogEntry[];
   prices: PriceEntry[];
   toasts: Toast[];
+  /** Nutzer kommt über einen "Passwort zurücksetzen"-Link → neues Passwort abfragen */
+  recovery: boolean;
+  /** Fehler aus einem E-Mail-Link (z. B. abgelaufen) */
+  authNotice: string | null;
   /** Mein aktiver Status (falls ich gerade einkaufe) */
   myStatus: ShopperStatus | null;
   /** Aktive Status der anderen Mitglieder */
@@ -59,6 +63,9 @@ interface AppContextValue {
   dismissToast: (id: number) => void;
   refreshAll: () => Promise<void>;
   signOut: () => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<boolean>;
+  changePassword: (password: string) => Promise<boolean>;
+  finishRecovery: () => void;
   updateProfile: (patch: Partial<Pick<Profile, "display_name" | "color">>) => Promise<void>;
   createHousehold: (name: string) => Promise<void>;
   joinHousehold: (code: string) => Promise<void>;
@@ -104,6 +111,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [pushActive, setPushActive] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  // Vor dem Start des Supabase-Clients lesen, der den Link-Teil der Adresse auswertet
+  const [recovery, setRecovery] = useState(() => typeof window !== "undefined" && /type=recovery/.test(window.location.hash));
+  const [authNotice] = useState(() => readAuthErrorFromUrl());
 
   const userId = session?.user.id ?? null;
   const householdId = profile?.household_id ?? null;
@@ -134,7 +144,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       if (!data.session) setReady(true);
     });
-    const { data: sub } = sb.auth.onAuthStateChange((_event, s) => {
+    const { data: sub } = sb.auth.onAuthStateChange((event, s) => {
+      if (event === "PASSWORD_RECOVERY") setRecovery(true);
       setSession(s);
       if (!s) {
         setProfile(null);
@@ -332,7 +343,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // ---------- Aktionen: Konto & Haushalt ----------
   const signOut = useCallback(async () => {
+    setRecovery(false);
     await getSupabase().auth.signOut();
+  }, []);
+
+  const requestPasswordReset = useCallback(
+    async (email: string) => {
+      const { error } = await getSupabase().auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
+      if (error) {
+        fail(error);
+        return false;
+      }
+      return true;
+    },
+    [fail],
+  );
+
+  const changePassword = useCallback(
+    async (password: string) => {
+      const { error } = await getSupabase().auth.updateUser({ password });
+      if (error) {
+        fail(error);
+        return false;
+      }
+      toast("Passwort geändert ✓", "success");
+      return true;
+    },
+    [fail, toast],
+  );
+
+  const finishRecovery = useCallback(() => {
+    setRecovery(false);
+    // Link-Reste (#access_token…) aus der Adresse entfernen
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
 
   const updateProfile = useCallback<AppContextValue["updateProfile"]>(
@@ -593,6 +636,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     catalog,
     prices,
     toasts,
+    recovery,
+    authNotice,
     myStatus,
     otherStatuses,
     checkoutLock,
@@ -604,6 +649,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dismissToast,
     refreshAll,
     signOut,
+    requestPasswordReset,
+    changePassword,
+    finishRecovery,
     updateProfile,
     createHousehold,
     joinHousehold,

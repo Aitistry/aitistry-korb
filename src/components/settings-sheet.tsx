@@ -1,11 +1,11 @@
 "use client";
 
-import { Bell, BellOff, Check, Copy, Download, LogOut, Share2 } from "lucide-react";
+import { Bell, BellOff, Check, Copy, Download, KeyRound, LogOut, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { disableNotifications, enableNotifications, isPushConfigured } from "@/lib/push";
 import { errorMessage } from "@/lib/supabase";
 import { useApp } from "./app-context";
-import { Avatar, Field, Sheet, inputClass, secondaryButton } from "./ui";
+import { Avatar, Field, Sheet, inputClass, primaryButton, secondaryButton } from "./ui";
 
 const COLORS = ["#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316", "#57534e"];
 
@@ -143,6 +143,8 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
         </section>
       )}
 
+      <ChangePassword />
+
       <section className="space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500">Benachrichtigungen & App</h3>
         <button onClick={toggleNotifications} className={`${secondaryButton} w-full justify-start`} disabled={permission === "unsupported"}>
@@ -191,5 +193,56 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
         </button>
       </section>
     </div>
+  );
+}
+
+function ChangePassword() {
+  const { changePassword, session } = useApp();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [busy, setBusy] = useState(false);
+  const mismatch = repeat.length > 0 && password !== repeat;
+
+  async function save() {
+    if (password.length < 6 || password !== repeat) return;
+    setBusy(true);
+    const ok = await changePassword(password);
+    setBusy(false);
+    if (ok) {
+      setPassword("");
+      setRepeat("");
+      setOpen(false);
+    }
+  }
+
+  return (
+    <section className="space-y-3">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500">Konto</h3>
+      {session?.user.email && <p className="text-sm text-stone-500">Angemeldet als {session.user.email}</p>}
+      {!open ? (
+        <button onClick={() => setOpen(true)} className={`${secondaryButton} w-full justify-start`}>
+          <KeyRound size={18} /> Passwort ändern
+        </button>
+      ) : (
+        <div className="space-y-3 rounded-3xl bg-stone-50 p-4">
+          <Field label="Neues Passwort">
+            <input className={inputClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} autoComplete="new-password" placeholder="mind. 6 Zeichen" />
+          </Field>
+          <Field label="Passwort wiederholen">
+            <input className={inputClass} type="password" value={repeat} onChange={(e) => setRepeat(e.target.value)} minLength={6} autoComplete="new-password" />
+          </Field>
+          {mismatch && <p className="text-sm text-red-600">Die Passwörter stimmen nicht überein.</p>}
+          <div className="flex gap-2">
+            <button onClick={() => setOpen(false)} className={`${secondaryButton} flex-1`}>
+              Abbrechen
+            </button>
+            <button onClick={save} disabled={busy || password.length < 6 || password !== repeat} className={`${primaryButton} flex-1`}>
+              Speichern
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
