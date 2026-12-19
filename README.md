@@ -30,8 +30,9 @@ Den Architektur- und Datenbankplan findest du in [`docs/ARCHITEKTUR.md`](docs/AR
    Das Skript legt Tabellen, Sicherheitsregeln (RLS), Trigger, Funktionen und die Realtime-Freigabe an. Es kann gefahrlos mehrfach laufen.
    Danach genauso [`supabase/migrations/0002_grants.sql`](supabase/migrations/0002_grants.sql) ausführen – es gibt die Tabellen für die App frei
    (neue Supabase-Projekte machen das nicht mehr automatisch; ohne diesen Schritt erscheint „permission denied for table …“).
-   Zum Schluss [`supabase/migrations/0003_offer_source.sql`](supabase/migrations/0003_offer_source.sql) – damit merkt sich ein Artikel,
+   Dann [`supabase/migrations/0003_offer_source.sql`](supabase/migrations/0003_offer_source.sql) – damit merkt sich ein Artikel,
    aus welchem Angebot (Laden, Preis, gültig bis) er übernommen wurde.
+   Zum Schluss [`supabase/migrations/0004_item_note.sql`](supabase/migrations/0004_item_note.sql) – Notizen an Artikeln („nur Bio“).
 3. **Authentication → URL Configuration:** *Site URL* auf deine App-Adresse setzen (lokal `http://localhost:3000`, später z. B. `https://korb.vercel.app`) und dieselbe Adresse unter *Redirect URLs* eintragen.
 4. Optional **Authentication → Providers → Email → „Confirm email“** ausschalten, wenn ihr euch ohne Bestätigungsmail registrieren wollt.
 
@@ -110,6 +111,7 @@ Die Datei ist nicht signiert: Windows zeigt beim ersten Start „Der Computer wu
 supabase/migrations/0001_init.sql   Datenbank: Schema, RLS, Trigger, RPC, Realtime
 supabase/migrations/0002_grants.sql Tabellen-Rechte für neue Supabase-Projekte
 supabase/migrations/0003_offer_source.sql  Angebots-Herkunft am Artikel
+supabase/migrations/0004_item_note.sql     Notizen an Artikeln
 src/lib/catalog-data.ts             Eingebauter Artikelkatalog (über 1000 Artikel mit Abteilung)
 src/lib/parse.ts                    Mengen & Einheiten („2 Flaschen“, „500 g“, „1 Netz“)
 src/app/                            Layout, Manifest, Startseite, /api/push

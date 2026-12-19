@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, Clock, Flame, MoreHorizontal, ShoppingBag, Tag, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Clock, Flame, MoreHorizontal, ShoppingBag, StickyNote, Tag, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CATEGORIES, categoryOrder, getCategory } from "@/lib/categories";
 import { formatEuro, timeAgo, todayIso } from "@/lib/format";
@@ -162,6 +162,12 @@ function ItemRow({
             </span>
           )}
         </div>
+        {item.note && (
+          <p className={`mt-0.5 flex items-start gap-1 text-[13px] ${item.checked ? "text-stone-400" : "text-stone-600"}`}>
+            <StickyNote size={12} className="mt-[3px] shrink-0 text-amber-500" aria-label="Notiz" />
+            <span className="line-clamp-2 break-words">{item.note}</span>
+          </p>
+        )}
         {(shared || item.checked) && (
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-stone-400">
             {shared && (
@@ -220,6 +226,7 @@ function EditItemForm({ item, onClose }: { item: Item; onClose: () => void }) {
   const [category, setCategory] = useState(getCategory(item.category).id);
   const [urgent, setUrgent] = useState(item.urgency === "urgent");
   const [dropOffer, setDropOffer] = useState(false);
+  const [note, setNote] = useState(item.note ?? "");
 
   async function save() {
     if (!name.trim()) return;
@@ -229,6 +236,8 @@ function EditItemForm({ item, onClose }: { item: Item; onClose: () => void }) {
       quantity: quantity.trim() || null,
       category,
       urgency: urgent ? "urgent" : "normal",
+      // Nur mitschicken, wenn geändert – so klappt alles andere auch ohne Datenbank-Update 0004
+      ...(note.trim() !== (item.note ?? "") ? { note: note.trim() || null } : {}),
       ...(dropOffer ? { offer_store: null, offer_price: null, offer_unit: null, offer_until: null } : {}),
     });
   }
@@ -240,6 +249,16 @@ function EditItemForm({ item, onClose }: { item: Item; onClose: () => void }) {
       </Field>
       <Field label="Menge" group>
         <QuantityPicker value={quantity || null} onChange={(q) => setQuantity(q ?? "")} />
+      </Field>
+      <Field label="Notiz" hint={item.scope === "shared" ? "Sehen alle im Haushalt." : undefined}>
+        <textarea
+          className={`${inputClass} min-h-[72px] resize-y`}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={300}
+          rows={2}
+          placeholder="z. B. nur Bio, die große Packung, Marke egal …"
+        />
       </Field>
       {item.offer_store && (
         <div className="flex items-center gap-2 rounded-2xl bg-orange-50 p-3">

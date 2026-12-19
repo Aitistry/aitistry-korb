@@ -1,6 +1,6 @@
 "use client";
 
-import { Flame, Lock, Plus, Scale } from "lucide-react";
+import { Flame, Lock, Plus, Scale, StickyNote } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { builtinCatalog } from "@/lib/catalog-data";
 import { CATEGORIES, STARTER_SUGGESTIONS, getCategory, normalizeKey } from "@/lib/categories";
@@ -31,6 +31,9 @@ export function QuickAdd({ scope }: { scope: Scope }) {
   // undefined = Menge aus dem Text übernehmen; sonst über die Mengen-Auswahl gesetzt
   const [qtyOverride, setQtyOverride] = useState<string | null | undefined>(undefined);
   const [showQty, setShowQty] = useState(false);
+  const [note, setNote] = useState("");
+  const [showNote, setShowNote] = useState(false);
+  const noteRef = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const [highlight, setHighlight] = useState(0);
   // Nach dem Hinzufügen keine "Häufig gekauft"-Liste über die Einkaufsliste legen
@@ -106,10 +109,12 @@ export function QuickAdd({ scope }: { scope: Scope }) {
     setShowCategories(false);
     setQtyOverride(undefined);
     setShowQty(false);
+    setNote("");
+    setShowNote(false);
     setHighlight(0);
     setJustAdded(true);
     inputRef.current?.focus();
-    await addItem({ scope, name, quantity: finalQuantity, category: finalCategory, urgency });
+    await addItem({ scope, name, quantity: finalQuantity, category: finalCategory, urgency, note: note.trim() || null });
   }
 
   function onSubmit(e: FormEvent) {
@@ -133,7 +138,7 @@ export function QuickAdd({ scope }: { scope: Scope }) {
   }
 
   // Während Menge oder Abteilung gewählt wird, keine Vorschläge darüberlegen
-  const showSuggestions = focused && suggestions.length > 0 && !(justAdded && !text) && !showQty && !showCategories;
+  const showSuggestions = focused && suggestions.length > 0 && !(justAdded && !text) && !showQty && !showCategories && !showNote;
 
   return (
     <div className="relative">
@@ -165,6 +170,8 @@ export function QuickAdd({ scope }: { scope: Scope }) {
                 setCategoryOverride(null);
                 setQtyOverride(undefined);
                 setShowQty(false);
+                setNote("");
+                setShowNote(false);
               }
             }}
             onFocus={() => {
@@ -219,6 +226,36 @@ export function QuickAdd({ scope }: { scope: Scope }) {
             >
               <Flame size={12} /> {urgency === "urgent" ? "Dringend / leer" : "Dringend?"}
             </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const next = !showNote;
+                setShowNote(next);
+                setShowQty(false);
+                setShowCategories(false);
+                if (next) setTimeout(() => noteRef.current?.focus(), 0);
+              }}
+              className={`inline-flex max-w-[14rem] items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                note.trim() ? "bg-amber-100 text-amber-900" : "bg-stone-100 text-stone-600"
+              }`}
+            >
+              <StickyNote size={12} className="shrink-0" /> <span className="truncate">{note.trim() ? note.trim() : "Notiz?"}</span>
+            </button>
+          </div>
+        )}
+
+        {showNote && parsed.name && (
+          <div className="px-2 pb-2 pt-1">
+            <input
+              ref={noteRef}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={300}
+              aria-label="Notiz zum Artikel"
+              placeholder="Notiz, z. B. nur Bio, die große Packung …"
+              className="w-full rounded-2xl bg-stone-100 px-3 py-2 text-sm text-stone-900 outline-none placeholder:text-stone-400 focus:ring-2 focus:ring-amber-400"
+            />
           </div>
         )}
 

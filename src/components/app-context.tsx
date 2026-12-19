@@ -47,9 +47,11 @@ export interface NewItemInput {
   urgency: Urgency;
   /** Optional: aus einem Angebot übernommen */
   offer?: OfferSource | null;
+  /** Optional: Notiz, z. B. „nur Bio“ */
+  note?: string | null;
 }
 
-type ItemPatch = Partial<Pick<Item, "name" | "quantity" | "category" | "urgency" | "deferred" | "offer_store" | "offer_price" | "offer_unit" | "offer_until">>;
+type ItemPatch = Partial<Pick<Item, "name" | "quantity" | "category" | "urgency" | "deferred" | "offer_store" | "offer_price" | "offer_unit" | "offer_until" | "note">>;
 
 interface AppContextValue {
   ready: boolean;
@@ -654,6 +656,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (input.scope === "shared" && needsOnline()) return null;
       const id = crypto.randomUUID();
+      const note = input.note?.trim().slice(0, 300) || null;
       const optimistic: Item = {
         id,
         scope: input.scope,
@@ -669,6 +672,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         deferred: input.scope === "shared" && Boolean(checkoutLock),
         created_at: new Date().toISOString(),
         ...(input.offer ?? {}),
+        ...(note ? { note } : {}),
       };
       setItems((list) => upsertById(list, optimistic));
 
@@ -696,6 +700,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...(input.scope === "private" ? { created_at: optimistic.created_at } : {}),
         // Nur mitschicken, wenn gesetzt – so klappt alles andere auch ohne Datenbank-Update 0003
         ...(input.offer ?? {}),
+        ...(note ? { note } : {}),
       };
 
       // Privat: erst auf dem Gerät sichern, dann hochladen (klappt auch ohne Internet)

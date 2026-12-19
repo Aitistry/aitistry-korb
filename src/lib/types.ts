@@ -36,6 +36,8 @@ export interface Item {
   offer_price?: number | null;
   offer_unit?: string | null;
   offer_until?: string | null;
+  /** Notiz zum Artikel, z. B. „nur Bio“ (Datenbank-Update 0004) */
+  note?: string | null;
 }
 
 export type OfferSource = Pick<Item, "offer_store" | "offer_price" | "offer_unit" | "offer_until">;
