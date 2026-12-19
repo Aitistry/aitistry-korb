@@ -9,6 +9,14 @@ import type { Trip, TripItem } from "@/lib/types";
 import { useApp } from "./app-context";
 import { Avatar } from "./ui";
 
+/** Aktueller Monat als Zeitraum: "1.12.2026 bis 31.12.2026" */
+function monthRange(now = new Date()) {
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const last = new Date(y, m, 0).getDate();
+  return `1.${m}.${y} bis ${last}.${m}.${y}`;
+}
+
 export function HistoryView() {
   const { member, memberName, addItem, toast, household } = useApp();
   const [trips, setTrips] = useState<Trip[] | null>(null);
@@ -61,7 +69,7 @@ export function HistoryView() {
     <div className="space-y-3">
       {monthTotal > 0 && (
         <div className="rounded-3xl bg-gradient-to-br from-ink to-ink-2 p-4 text-white">
-          <p className="text-xs uppercase tracking-wide text-white/70">Haushalt diesen Monat</p>
+          <p className="text-xs font-semibold text-white/70">Haushalt vom {monthRange()}</p>
           <p className="text-2xl font-extrabold">{formatEuro(monthTotal)}</p>
         </div>
       )}

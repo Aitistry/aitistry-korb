@@ -1,8 +1,9 @@
 "use client";
 
-import { CloudOff, History, Home, Lock, RefreshCw, Settings, Tag } from "lucide-react";
+import { Calculator, CloudOff, History, Home, Lock, RefreshCw, Settings, Tag } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useApp } from "./app-context";
+import { CalculatorSheet } from "./calculator-sheet";
 import { HistoryView } from "./history-view";
 import { ItemList } from "./item-list";
 import { OffersView } from "./offers-view";
@@ -32,6 +33,7 @@ export function MainScreen() {
   const { household, members, items, otherStatuses, online, pendingCount, lastSync, refreshAll } = useApp();
   const [tab, setTab] = useState<Tab>("shared");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [calcOpen, setCalcOpen] = useState(false);
   const desktop = useIsDesktop();
 
   useEffect(() => {
@@ -110,7 +112,15 @@ export function MainScreen() {
               <p className="truncate text-xs text-stone-500">{household?.name}</p>
             </div>
           </div>
-          <nav className="space-y-1">{tabs.map((t) => navButton(t, "side"))}</nav>
+          <nav className="space-y-1">
+            {tabs.map((t) => navButton(t, "side"))}
+            <button
+              onClick={() => setCalcOpen(true)}
+              className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold text-stone-600 transition hover:bg-stone-100"
+            >
+              <Calculator size={20} /> <span className="flex-1">Rechner</span>
+            </button>
+          </nav>
           <div className="mt-auto space-y-3">
             <div className="flex flex-wrap gap-1.5 px-2">
               {members.map((m) => (
@@ -207,11 +217,20 @@ export function MainScreen() {
 
       {!desktop && (
         <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200/70 bg-card/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg">
-          <div className="mx-auto grid max-w-md grid-cols-4">{tabs.map((t) => navButton(t, "bottom"))}</div>
+          <div className="mx-auto grid max-w-md grid-cols-5">
+            {tabs.map((t) => navButton(t, "bottom"))}
+            <button onClick={() => setCalcOpen(true)} className="relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold text-stone-400 transition">
+              <span className="relative rounded-full px-4 py-1">
+                <Calculator size={22} strokeWidth={2} />
+              </span>
+              Rechner
+            </button>
+          </div>
         </nav>
       )}
 
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <CalculatorSheet open={calcOpen} onClose={() => setCalcOpen(false)} />
     </div>
   );
 }
