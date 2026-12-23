@@ -244,7 +244,7 @@ function AddPriceForm({ preset, onClose, suggestions }: { preset: string; onClos
       </Field>
       <Field label="Laden" group>
         <div className="mb-2 flex flex-wrap gap-1.5">
-          {STORES.slice(0, 9).map((s) => (
+          {STORES.slice(0, 10).map((s) => (
             <Chip key={s.name} active={store === s.name} onClick={() => setStore(s.name)}>
               {s.name}
             </Chip>

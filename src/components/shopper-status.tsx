@@ -1,9 +1,11 @@
 "use client";
 
-import { Lock, LogOut, MapPin, ShoppingCart, Store as StoreIcon, X } from "lucide-react";
+import { Loader2, Lock, LogOut, MapPin, Pencil, ShoppingCart, Store as StoreIcon, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { unlockAudio } from "@/lib/feedback";
 import { sinceLabel } from "@/lib/format";
+import { LOCATE_MESSAGES, LocateFailure, detectStore, locationEnabled } from "@/lib/locate";
+import { isDesktopApp } from "@/lib/push";
 import { STORES } from "@/lib/stores";
 import type { Profile, ShopperStatus } from "@/lib/types";
 import { useApp } from "./app-context";
@@ -68,8 +70,10 @@ function Banner({ status, name, profile, onDismiss }: { status: ShopperStatus; n
 
 /** Steuerung für den Einkäufer: Im Laden → An der Kasse → Abschließen. */
 export function ShopperControls() {
-  const { myStatus, setShopperStatus, items } = useApp();
+  const { myStatus, setShopperStatus, items, toast, online } = useApp();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const checkedCount = items.filter((i) => i.scope === "shared" && i.checked).length;
@@ -80,22 +84,39 @@ export function ShopperControls() {
     setBusy(false);
   }
 
+  /** Mit eingeschaltetem Standort: Laden selbst erkennen, sonst (oder wenn das nicht klappt) auswählen lassen. */
+  async function startShopping() {
+    unlockAudio();
+    if (!online || isDesktopApp() || !locationEnabled()) return setPickerOpen(true);
+    setLocating(true);
+    try {
+      const found = await detectStore();
+      localStorage.setItem(LAST_STORE_KEY, found.name);
+      await setShopperStatus("in_store", found.name);
+      toast(`📍 Du bist bei ${found.name}. Falsch? Tippe auf „Laden ändern“.`, "success");
+    } catch (err) {
+      const reason = err instanceof LocateFailure ? err.reason : "unavailable";
+      toast(`${LOCATE_MESSAGES[reason]} Bitte wähle den Laden aus.`, "warning");
+      setPickerOpen(true);
+    } finally {
+      setLocating(false);
+    }
+  }
+
   if (!myStatus) {
     return (
       <>
         <button
-          onClick={() => {
-            unlockAudio();
-            setPickerOpen(true);
-          }}
+          onClick={startShopping}
+          disabled={locating}
           className="group flex w-full items-center gap-3 rounded-3xl bg-ink p-4 text-left text-white shadow-lg shadow-stone-900/20 transition active:scale-[0.99]"
         >
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500 text-xl">🛒</span>
           <span className="flex-1">
-            <span className="block font-bold">Ich bin jetzt im Laden</span>
-            <span className="block text-sm text-white/70">Alle im Haushalt bekommen sofort Bescheid</span>
+            <span className="block font-bold">{locating ? "Suche deinen Laden …" : "Ich bin jetzt im Laden"}</span>
+            <span className="block text-sm text-white/70">{locating ? "Einen Moment, der Standort wird bestimmt" : "Alle im Haushalt bekommen sofort Bescheid"}</span>
           </span>
-          <MapPin className="text-white/60 transition group-hover:text-white" size={20} />
+          {locating ? <Loader2 className="animate-spin text-white/70" size={20} /> : <MapPin className="text-white/60 transition group-hover:text-white" size={20} />}
         </button>
         <StorePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={(store) => run(() => setShopperStatus("in_store", store))} />
       </>
@@ -109,15 +130,27 @@ export function ShopperControls() {
         <span className={`flex h-10 w-10 items-center justify-center rounded-2xl text-lg ${atCheckout ? "bg-red-500" : "bg-emerald-500"}`}>
           {atCheckout ? "🔒" : "🛒"}
         </span>
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <p className={`font-bold ${atCheckout ? "text-red-900" : "text-emerald-900"}`}>
-            {atCheckout ? "Du stehst an der Kasse" : `Du bist ${myStatus.store ? `bei ${myStatus.store}` : "im Laden"}`}
+            {atCheckout ? `Du stehst${myStatus.store ? ` bei ${myStatus.store}` : ""} an der Kasse` : `Du bist ${myStatus.store ? `bei ${myStatus.store}` : "im Laden"}`}
           </p>
           <p className={`text-xs ${atCheckout ? "text-red-700" : "text-emerald-700"}`}>
             {atCheckout ? "Liste ist für neue Einträge gesperrt" : `Neue Einträge der anderen werden mit NEU markiert · ${sinceLabel(myStatus.started_at)}`}
           </p>
         </div>
+        <button
+          onClick={() => setChangeOpen(true)}
+          className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${atCheckout ? "text-red-800 hover:bg-red-100" : "text-emerald-800 hover:bg-emerald-100"}`}
+        >
+          <Pencil size={12} /> Laden ändern
+        </button>
       </div>
+      <StorePicker
+        open={changeOpen}
+        onClose={() => setChangeOpen(false)}
+        onPick={(store) => store && run(() => setShopperStatus(myStatus.state, store))}
+        current={myStatus.store}
+      />
       <div className="mt-3 grid grid-cols-2 gap-2">
         {atCheckout ? (
           <button disabled={busy} onClick={() => run(() => setShopperStatus("in_store"))} className="flex items-center justify-center gap-1.5 rounded-2xl bg-card px-3 py-2.5 text-sm font-semibold text-stone-700 ring-1 ring-stone-200">
@@ -143,12 +176,12 @@ export function ShopperControls() {
   );
 }
 
-function StorePicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (store: string | null) => void }) {
+function StorePicker({ open, onClose, onPick, current }: { open: boolean; onClose: () => void; onPick: (store: string | null) => void; current?: string | null }) {
   const [custom, setCustom] = useState("");
   const [last, setLast] = useState<string | null>(null);
   useEffect(() => {
-    if (open) setLast(localStorage.getItem(LAST_STORE_KEY));
-  }, [open]);
+    if (open) setLast(current ?? localStorage.getItem(LAST_STORE_KEY));
+  }, [open, current]);
 
   function pick(store: string | null) {
     if (store) localStorage.setItem(LAST_STORE_KEY, store);
@@ -184,9 +217,11 @@ function StorePicker({ open, onClose, onPick }: { open: boolean; onClose: () => 
           Los
         </button>
       </form>
-      <div className="mt-3 flex justify-center">
-        <Chip onClick={() => pick(null)}>Ohne Laden-Angabe starten</Chip>
-      </div>
+      {current === undefined && (
+        <div className="mt-3 flex justify-center">
+          <Chip onClick={() => pick(null)}>Ohne Laden-Angabe starten</Chip>
+        </div>
+      )}
     </Sheet>
   );
 }

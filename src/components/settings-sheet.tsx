@@ -1,8 +1,9 @@
 "use client";
 
-import { Bell, BellOff, Check, Copy, Download, KeyRound, LogOut, Monitor, Moon, Share2, Sun } from "lucide-react";
+import { Bell, BellOff, Check, Copy, Download, KeyRound, Loader2, LogOut, MapPin, Monitor, Moon, Share2, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
-import { disableNotifications, enableNotifications, isPushConfigured } from "@/lib/push";
+import { LOCATE_MESSAGES, LocateFailure, getPosition, locationEnabled, locationSupported, setLocationEnabled } from "@/lib/locate";
+import { disableNotifications, enableNotifications, isDesktopApp, isPushConfigured } from "@/lib/push";
 import { errorMessage } from "@/lib/supabase";
 import { getThemePref, setThemePref, type ThemePref } from "@/lib/theme";
 import { useApp } from "./app-context";
@@ -148,6 +149,8 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
 
       <ThemeSwitch />
 
+      <LocationSwitch />
+
       <section className="space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500">Benachrichtigungen & App</h3>
         <button onClick={toggleNotifications} className={`${secondaryButton} w-full justify-start`} disabled={permission === "unsupported"}>
@@ -229,6 +232,77 @@ function ThemeSwitch() {
         ))}
       </div>
       {pref === "system" && <p className="text-xs text-stone-400">Folgt der Einstellung von Windows bzw. deinem Handy.</p>}
+    </section>
+  );
+}
+
+/** Laden automatisch erkennen – standardmäßig aus, jede Person entscheidet auf ihrem Gerät selbst. */
+function LocationSwitch() {
+  const { toast } = useApp();
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [available, setAvailable] = useState(true);
+  useEffect(() => {
+    setOn(locationEnabled());
+    // Am PC (Windows-App) ergibt das keinen Sinn – dort geht niemand damit einkaufen
+    setAvailable(locationSupported() && !isDesktopApp());
+  }, []);
+  if (!available) return null;
+
+  async function toggle() {
+    if (on) {
+      setLocationEnabled(false);
+      setOn(false);
+      return;
+    }
+    setBusy(true);
+    try {
+      // Fragt beim ersten Mal nach der Erlaubnis
+      await getPosition();
+      setLocationEnabled(true);
+      setOn(true);
+      toast("Standort an – beim Einkaufen erkennt Korb jetzt den Laden.", "success");
+    } catch (err) {
+      const reason = err instanceof LocateFailure ? err.reason : "unavailable";
+      if (reason === "denied") toast(LOCATE_MESSAGES.denied, "error");
+      else {
+        // Erlaubnis da, nur gerade kein Signal (z. B. drinnen) – trotzdem einschalten
+        setLocationEnabled(true);
+        setOn(true);
+        toast("Standort an. Gerade gibt es kein Signal – beim Einkaufen versucht Korb es erneut.", "success");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-3">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-stone-500">Standort</h3>
+      <button
+        role="switch"
+        aria-checked={on}
+        onClick={toggle}
+        disabled={busy}
+        className="flex w-full items-center gap-3 rounded-2xl bg-stone-100 p-3 text-left"
+      >
+        <MapPin size={20} className={`shrink-0 ${on ? "text-emerald-600" : "text-stone-400"}`} />
+        <span className="flex-1">
+          <span className="block font-semibold text-stone-900">Laden automatisch erkennen</span>
+          <span className="block text-xs text-stone-500">Bei „Ich bin jetzt im Laden“ steht dann dabei, in welchem Laden du bist.</span>
+        </span>
+        {busy ? (
+          <Loader2 size={20} className="animate-spin text-stone-400" />
+        ) : (
+          <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-emerald-600" : "bg-stone-300"}`}>
+            <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
+          </span>
+        )}
+      </button>
+      <p className="text-xs text-stone-400">
+        Dein Standort wird nur in diesem Moment auf deinem Gerät verwendet und nirgends gespeichert. Der Haushalt sieht nur den Namen des Ladens. Für die
+        Suche nach Läden in der Nähe fragt Korb kurz bei OpenStreetMap nach.
+      </p>
     </section>
   );
 }

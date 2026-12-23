@@ -37,7 +37,7 @@ function CompleteTripForm({ scope, count, onClose }: { scope: Scope; count: numb
       </p>
       <Field label="Wo eingekauft? (optional)" group>
         <div className="mb-2 flex flex-wrap gap-1.5">
-          {STORES.slice(0, 7).map((s) => (
+          {STORES.slice(0, 8).map((s) => (
             <Chip key={s.name} active={store === s.name} onClick={() => setStore(store === s.name ? "" : s.name)}>
               {s.name}
             </Chip>
