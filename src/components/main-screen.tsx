@@ -3,6 +3,7 @@
 import { Calculator, CloudOff, History, Home, Lock, RefreshCw, Settings, Tag } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useApp } from "./app-context";
+import { seasonGreeting } from "@/lib/season";
 import { CalculatorSheet } from "./calculator-sheet";
 import { HistoryView } from "./history-view";
 import { ItemList } from "./item-list";
@@ -34,6 +35,8 @@ export function MainScreen() {
   const [tab, setTab] = useState<Tab>("shared");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
+  const [greeting, setGreeting] = useState<string | null>(null);
+  useEffect(() => setGreeting(seasonGreeting()), []);
   const desktop = useIsDesktop();
 
   useEffect(() => {
@@ -141,7 +144,14 @@ export function MainScreen() {
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-2xl font-extrabold tracking-tight text-stone-900 lg:text-3xl">{title}</h1>
-              <p className="text-xs text-stone-500 lg:text-sm">{subtitle}</p>
+              <p className="text-xs text-stone-500 lg:text-sm">
+                {subtitle}
+                {greeting && (
+                  <span className="ml-2 inline-block rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700" data-testid="season-greeting">
+                    {greeting}
+                  </span>
+                )}
+              </p>
             </div>
             {!desktop && (
               <button onClick={() => setSettingsOpen(true)} className="flex items-center" aria-label="Einstellungen">

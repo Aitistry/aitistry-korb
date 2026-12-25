@@ -48,7 +48,21 @@ if (!app.requestSingleInstanceLock()) {
     } catch {}
   };
 
-  const isOwnUrl = (url) => url.startsWith(ORIGIN);
+  // Genau die eigene Adresse – "startsWith" würde z. B. auch "…vercel.app.boese-seite.de" durchlassen
+  const isOwnUrl = (url) => {
+    try {
+      return new URL(url).origin === ORIGIN;
+    } catch {
+      return false;
+    }
+  };
+  const OFFLINE_PAGE = require("node:url").pathToFileURL(path.join(__dirname, "offline.html")).href;
+  // Fremde Links nur im Browser öffnen, und nur echte Web- oder Mail-Adressen (keine Programme starten)
+  const openOutside = (url) => {
+    try {
+      if (["https:", "http:", "mailto:"].includes(new URL(url).protocol)) shell.openExternal(url);
+    } catch {}
+  };
 
   function createWindow() {
     const st = loadState();
@@ -76,14 +90,13 @@ if (!app.requestSingleInstanceLock()) {
 
     // Fremde Links (z. B. Prospekte der Läden) im normalen Browser öffnen
     win.webContents.setWindowOpenHandler(({ url }) => {
-      if (!isOwnUrl(url)) shell.openExternal(url);
+      if (!isOwnUrl(url)) openOutside(url);
       return { action: "deny" };
     });
     win.webContents.on("will-navigate", (e, url) => {
-      if (!isOwnUrl(url) && !url.startsWith("file:")) {
-        e.preventDefault();
-        shell.openExternal(url);
-      }
+      if (isOwnUrl(url) || url.split(/[?#]/)[0] === OFFLINE_PAGE) return;
+      e.preventDefault();
+      openOutside(url);
     });
 
     // Allererster Start ohne Internet (noch nichts zwischengespeichert) → Hinweisseite

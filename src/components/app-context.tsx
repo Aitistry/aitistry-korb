@@ -612,8 +612,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const joinHousehold = useCallback(
     async (code: string) => {
-      const { error } = await getSupabase().rpc("join_household", { p_code: code });
+      const { data, error } = await getSupabase().rpc("join_household", { p_code: code });
       if (error) return fail(error);
+      // Seit dem Sicherheits-Update 0005 meldet die Datenbank einen falschen Code mit "leer" statt mit einem Fehler
+      if (!data || !(data as { id?: string | null }).id) return toast("Diesen Einladungscode gibt es nicht. Bitte prüfe ihn noch einmal.", "error");
       await refreshAll();
       toast("Willkommen im Haushalt! 🎉", "success");
     },

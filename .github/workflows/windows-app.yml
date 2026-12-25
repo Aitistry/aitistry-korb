@@ -46,13 +46,15 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           TAG="windows-v$VERSION"
           FILE="dist/Korb-Setup-$VERSION.exe"
+          # Gleicher Name in jeder Version: …/releases/latest/download/Korb-Setup.exe zeigt immer auf die neueste
+          cp "$FILE" dist/Korb-Setup.exe
           NOTES="Windows-Installer für Korb.
 
           **So geht's:** Unten bei **Assets** auf **Korb-Setup-$VERSION.exe** klicken und die Datei öffnen.
           Zeigt Windows „Der Computer wurde durch Windows geschützt“: **Weitere Informationen** → **Trotzdem ausführen**."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$FILE" --clobber
+            gh release upload "$TAG" "$FILE" dist/Korb-Setup.exe --clobber
           else
-            gh release create "$TAG" "$FILE" --target "$GITHUB_SHA" \
+            gh release create "$TAG" "$FILE" dist/Korb-Setup.exe --target "$GITHUB_SHA" \
               --title "Korb für Windows $VERSION" --notes "$NOTES" --latest
           fi

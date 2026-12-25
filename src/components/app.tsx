@@ -7,6 +7,7 @@ import { AppProvider, useApp } from "./app-context";
 import { AuthScreen, Logo, ResetPasswordScreen } from "./auth-screen";
 import { HouseholdSetup, JOIN_CODE_KEY } from "./household-setup";
 import { MainScreen } from "./main-screen";
+import { Snowfall } from "./snowfall";
 import { Toasts } from "./ui";
 
 export function App() {
@@ -24,6 +25,7 @@ export function App() {
     <AppProvider>
       <Gate />
       <Toasts />
+      <Snowfall />
     </AppProvider>
   );
 }

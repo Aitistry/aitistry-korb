@@ -32,7 +32,9 @@ Den Architektur- und Datenbankplan findest du in [`docs/ARCHITEKTUR.md`](docs/AR
    (neue Supabase-Projekte machen das nicht mehr automatisch; ohne diesen Schritt erscheint „permission denied for table …“).
    Dann [`supabase/migrations/0003_offer_source.sql`](supabase/migrations/0003_offer_source.sql) – damit merkt sich ein Artikel,
    aus welchem Angebot (Laden, Preis, gültig bis) er übernommen wurde.
-   Zum Schluss [`supabase/migrations/0004_item_note.sql`](supabase/migrations/0004_item_note.sql) – Notizen an Artikeln („nur Bio“).
+   Dann [`supabase/migrations/0004_item_note.sql`](supabase/migrations/0004_item_note.sql) – Notizen an Artikeln („nur Bio“).
+   Zum Schluss [`supabase/migrations/0005_security.sql`](supabase/migrations/0005_security.sql) – Sicherheits-Update
+   (Einladungscodes nicht durchprobierbar, „abgehakt von“ fälschungssicher, Längenbegrenzungen).
 3. **Authentication → URL Configuration:** *Site URL* auf deine App-Adresse setzen (lokal `http://localhost:3000`, später z. B. `https://korb.vercel.app`) und dieselbe Adresse unter *Redirect URLs* eintragen.
 4. Optional **Authentication → Providers → Email → „Confirm email“** ausschalten, wenn ihr euch ohne Bestätigungsmail registrieren wollt.
 
@@ -99,7 +101,7 @@ kommen weiter von der Website; offline startet sie aus dem Zwischenspeicher.
 Installationsdatei bauen (unter Linux mit `nsis`, unter Windows mit installiertem NSIS):
 
 ```bash
-cd desktop && npm install && npm run dist   # → desktop/dist/Korb-Setup-1.0.0.exe
+cd desktop && npm install && npm run dist   # → desktop/dist/Korb-Setup-1.0.1.exe
 ```
 
 Die Datei ist nicht signiert: Windows zeigt beim ersten Start „Der Computer wurde durch Windows geschützt“ →
@@ -112,6 +114,7 @@ supabase/migrations/0001_init.sql   Datenbank: Schema, RLS, Trigger, RPC, Realti
 supabase/migrations/0002_grants.sql Tabellen-Rechte für neue Supabase-Projekte
 supabase/migrations/0003_offer_source.sql  Angebots-Herkunft am Artikel
 supabase/migrations/0004_item_note.sql     Notizen an Artikeln
+supabase/migrations/0005_security.sql      Sicherheits-Update
 src/lib/catalog-data.ts             Eingebauter Artikelkatalog (über 1000 Artikel mit Abteilung)
 src/lib/parse.ts                    Mengen & Einheiten („2 Flaschen“, „500 g“, „1 Netz“)
 src/app/                            Layout, Manifest, Startseite, /api/push

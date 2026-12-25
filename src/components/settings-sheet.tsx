@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { LOCATE_MESSAGES, LocateFailure, getPosition, locationEnabled, locationSupported, setLocationEnabled } from "@/lib/locate";
 import { disableNotifications, enableNotifications, isDesktopApp, isPushConfigured } from "@/lib/push";
 import { errorMessage } from "@/lib/supabase";
+import { isWinterSeason, setSnowEnabled, snowEnabled } from "@/lib/season";
 import { getThemePref, setThemePref, type ThemePref } from "@/lib/theme";
 import { useApp } from "./app-context";
 import { Avatar, Field, Sheet, inputClass, primaryButton, secondaryButton } from "./ui";
@@ -204,7 +205,13 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
 
 function ThemeSwitch() {
   const [pref, setPref] = useState<ThemePref>("system");
-  useEffect(() => setPref(getThemePref()), []);
+  const [winter, setWinter] = useState(false);
+  const [snow, setSnow] = useState(true);
+  useEffect(() => {
+    setPref(getThemePref());
+    setWinter(isWinterSeason());
+    setSnow(snowEnabled());
+  }, []);
   const options: { id: ThemePref; label: string; icon: typeof Sun }[] = [
     { id: "system", label: "Automatisch", icon: Monitor },
     { id: "light", label: "Hell", icon: Sun },
@@ -232,6 +239,26 @@ function ThemeSwitch() {
         ))}
       </div>
       {pref === "system" && <p className="text-xs text-stone-400">Folgt der Einstellung von Windows bzw. deinem Handy.</p>}
+      {winter && (
+        <button
+          role="switch"
+          aria-checked={snow}
+          onClick={() => {
+            setSnow(!snow);
+            setSnowEnabled(!snow);
+          }}
+          className="flex w-full items-center gap-3 rounded-2xl bg-stone-100 p-3 text-left"
+        >
+          <span className="text-lg">❄️</span>
+          <span className="flex-1">
+            <span className="block font-semibold text-stone-900">Schneeflocken</span>
+            <span className="block text-xs text-stone-500">Winter-Deko bis 1. Februar</span>
+          </span>
+          <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${snow ? "bg-emerald-600" : "bg-stone-300"}`}>
+            <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${snow ? "left-6" : "left-1"}`} />
+          </span>
+        </button>
+      )}
     </section>
   );
 }

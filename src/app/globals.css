@@ -159,3 +159,20 @@ button {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Winter-Theme: fallende Schneeflocken (src/components/snowfall.tsx) */
+@keyframes snowfall {
+  0% { transform: translate3d(0, -5vh, 0) rotate(0deg); }
+  50% { transform: translate3d(calc(var(--drift) * 0.5), 50vh, 0) rotate(180deg); }
+  100% { transform: translate3d(var(--drift), 105vh, 0) rotate(360deg); }
+}
+.snowflake {
+  animation-name: snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+  text-shadow: 0 0 4px rgb(125 211 252 / 0.6);
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowflake { display: none; }
+}
